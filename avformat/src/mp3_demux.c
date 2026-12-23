@@ -5,6 +5,11 @@
  */
 #include "mp3_container.h"
 
+static uint32_t mp3_read_be32(const uint8_t *p)
+{
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
+}
+
 static uint32_t mp3_syncsafe32(const uint8_t *buffer)
 {
     return ((uint32_t)(buffer[0] & 0x7fu) << 21) |
@@ -33,6 +38,58 @@ static uint32_t mp3_get_id3v1_size(const uint8_t *buffer, uint32_t size)
         return MP3_ID3V1_SIZE;
     }
     return 0u;
+}
+
+avp_status_t mp3_parse_xing_info(const uint8_t *buffer, uint32_t size, mp3_xing_info_t *info)
+{
+    mp3_frame_info_t frame;
+    mp3_xing_info_t result = { 0 };
+    if (buffer == NULL || info == NULL) {
+        return AVP_EINVAL;
+    }
+    avp_status_t status = mp3_parse_frame_header(buffer, size, &frame);
+    if (status != AVP_OK) {
+        return status;
+    }
+    if (size < frame.frame_size) {
+        return AVP_ELACKFRAME;
+    }
+
+    /* Xing/Info stays at the same offset even when the frame has a CRC. */
+    const uint32_t tag_offset = MP3_MIN_FRAME_HEADER_SIZE + frame.side_info_size;
+    const uint32_t tag_size = frame.frame_size - tag_offset;
+    const uint8_t *tag = buffer + tag_offset;
+    if (tag_size < 8 || (memcmp(tag, "Xing", 4) != 0 && memcmp(tag, "Info", 4) != 0)) {
+        return AVP_ENOENT;
+    }
+
+    uint32_t flags = mp3_read_be32(tag + 4);
+    if (!(flags & 1u)) {
+        return AVP_EUNSUPPORTED;
+    }
+    /* Optional fields follow the frame count in order: bytes, seek table, quality. */
+    uint32_t offset = 12u + ((flags & 2u) ? 4u : 0u) + ((flags & 4u) ? 100u : 0u) + ((flags & 8u) ? 4u : 0u);
+    if (offset > tag_size || (flags & ~15u)) {
+        return AVP_EBADHEADER;
+    }
+    result.frame_count = mp3_read_be32(tag + 8);
+    if (flags & 2u) {
+        result.stream_bytes = mp3_read_be32(tag + 12);
+    }
+    if (tag_size - offset >= 24u &&
+        (memcmp(tag + offset, "LAME", 4) == 0 || memcmp(tag + offset, "Lavc", 4) == 0)) {
+        const uint8_t *gap = tag + offset + 21;
+        result.encoder_delay = (uint16_t)((gap[0] << 4) | (gap[1] >> 4));
+        result.end_padding = (uint16_t)(((gap[1] & 15u) << 8) | gap[2]);
+    }
+    uint64_t samples = (uint64_t)result.frame_count * frame.samples_per_channel;
+    uint32_t trim = (uint32_t)result.encoder_delay + result.end_padding;
+    if (samples <= trim) {
+        return AVP_EBADHEADER;
+    }
+    result.duration_ms = (samples - trim) * 1000u / frame.sample_rate;
+    *info = result;
+    return AVP_OK;
 }
 
 avp_status_t mp3_demux_open(mp3_demux_t *demuxer, avp_io_t *avp_io)
