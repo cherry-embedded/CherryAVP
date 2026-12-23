@@ -74,7 +74,7 @@ config CHERRYAVP_G722
     default y
 
 config CHERRYAVP_OPUS
-    bool "Enable OPUS codec and container"
+    bool "Enable Opus encoder and decoder"
     default y
 
 config CHERRYAVP_VORBIS

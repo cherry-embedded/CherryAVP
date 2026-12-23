@@ -58,6 +58,16 @@ void opus_pcm_decode_close(audio_codec_dec_handle_t handle)
     avp_free(decoder);
 }
 
+avp_status_t opus_pcm_decode_reset(audio_codec_dec_handle_t handle)
+{
+    opus_pcm_decoder_t *decoder = (opus_pcm_decoder_t *)handle;
+    if (decoder == NULL) {
+        return AVP_EINVAL;
+    }
+    int error = opus_decoder_ctl(decoder->decoder, OPUS_RESET_STATE);
+    return (error == OPUS_OK) ? AVP_OK : AVP_EBADFRAME;
+}
+
 avp_status_t opus_pcm_decode_frame(audio_codec_dec_handle_t handle,
                                    audio_codec_dec_in_frame_t *in_frame,
                                    audio_codec_dec_out_frame_t *out_frame)
@@ -79,6 +89,9 @@ avp_status_t opus_pcm_decode_frame(audio_codec_dec_handle_t handle,
     out_frame->pcm_size = 0u;
     in_frame->consumed_size = 0u;
 
+    if (in_frame->size == 0u || in_frame->size > INT32_MAX) {
+        return AVP_EINVAL;
+    }
     channels = decoder->channels;
     packet_samples = opus_packet_get_nb_samples(in_frame->buffer,
                                                 (opus_int32)in_frame->size,

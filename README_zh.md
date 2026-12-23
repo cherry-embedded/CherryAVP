@@ -145,7 +145,9 @@ CherryAVP 是一个小而美，低内存，高性能的专为 MCU 设计的 Audi
 
 #### Opus
 
-- 基于 **xiph-opus** 的 Opus PCM 解码器
+- `set(CONFIG_CHERRYAVP_OPUS 1)` 同时启用基于 **xiph-opus** 的 PCM16 编码器和解码器。
+- 调用 `opus_pcm_encode_frame(encoder, &enc_in, &enc_out)` 时，将交错排列的 PCM16 数据和每声道采样点数分别填入 `enc_in.buffer` 和 `enc_in.samples_per_channel`。设置输出缓冲区 `enc_out.buffer` 和字节容量 `enc_out.size`，编码后从 `enc_out.packet_size` 读取实际字节数（失败时为 0）。支持 2.5、5、10、20、40 和 60 ms 帧长。以 16 kHz、60 ms 为例，每声道输入 960 个采样点，输出为一个未封装 Ogg 的 Opus 包。
+- [回环示例](examples/opus_loopback_demo.c) 演示状态重置、缓冲区检查及编解码。
 - 采样率：`8000 / 12000 / 16000 / 24000 / 48000`
 - 声道数：[1, 2]
 - 输出：16-bit signed interleaved PCM

@@ -69,6 +69,10 @@ if(CONFIG_CHERRYAVP_MP3)
     cherryavp_example(mp3_xing_demo mp3_xing_demo.c)
 endif()
 
+if(CONFIG_CHERRYAVP_OPUS)
+    cherryavp_example(opus_loopback_demo opus_loopback_demo.c)
+endif()
+
 if(CONFIG_CHERRYAVP_AFE_3A)
 cherryavp_example(afe_3a_demo afe_3a_demo.c)
 endif()

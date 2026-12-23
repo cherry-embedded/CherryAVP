@@ -18,7 +18,14 @@ extern "C" {
 #define OPUS_CODEC_MAGIC_SIZE          8u
 #define OPUS_CODEC_GRANULE_SAMPLE_RATE 48000u
 #define OPUS_CODEC_MAX_CHANNELS        2u
+#define OPUS_CODEC_MAX_FRAME_SAMPLES   2880u
 #define OPUS_CODEC_MAX_PACKET_SAMPLES  5760u
+
+typedef enum {
+    OPUS_PCM_AUDIO = 0,
+    OPUS_PCM_VOIP,
+    OPUS_PCM_LOW_DELAY
+} opus_pcm_application_t;
 
 typedef struct {
     uint32_t sample_rate;
@@ -35,6 +42,18 @@ typedef struct {
     uint8_t channels;
 } opus_dec_config_t;
 
+typedef struct {
+    uint32_t sample_rate; /* 8000, 12000, 16000, 24000 or 48000 Hz */
+    uint32_t bitrate;     /* bits/s, 0 selects automatic bitrate */
+    uint8_t channels;     /* 1 or 2, interleaved PCM16 */
+    uint8_t complexity;   /* 0..10 */
+    opus_pcm_application_t application;
+    bool enable_vbr;
+    bool enable_dtx;
+    bool enable_fec;
+    uint8_t packet_loss_percent; /* expected loss, 0..100 */
+} opus_enc_config_t;
+
 /**
  * \brief Open and initialize the context.
  * \param config Parameter config.
@@ -46,6 +65,14 @@ audio_codec_dec_handle_t opus_pcm_decode_open(const opus_dec_config_t *config);
  * \param handle Parameter handle.
  */
 void opus_pcm_decode_close(audio_codec_dec_handle_t handle);
+
+/**
+ * \brief Clear decoder history while retaining the stream configuration.
+ * \param handle Decoder handle.
+ * \return Status code. See avp_status_t for details.
+ */
+avp_status_t opus_pcm_decode_reset(audio_codec_dec_handle_t handle);
+
 /**
  * \brief Decode one input frame into PCM output.
  * \param handle Parameter handle.
@@ -56,6 +83,37 @@ void opus_pcm_decode_close(audio_codec_dec_handle_t handle);
 avp_status_t opus_pcm_decode_frame(audio_codec_dec_handle_t handle,
                                    audio_codec_dec_in_frame_t *in_frame,
                                    audio_codec_dec_out_frame_t *out_frame);
+
+/**
+ * \brief Create an Opus encoder.
+ * \param config PCM format and encoder settings.
+ * \return Encoder handle or NULL on invalid settings or allocation failure.
+ */
+audio_codec_enc_handle_t opus_pcm_encode_open(const opus_enc_config_t *config);
+
+/**
+ * \brief Release the encoder.
+ * \param handle Encoder handle.
+ */
+void opus_pcm_encode_close(audio_codec_enc_handle_t handle);
+
+/**
+ * \brief Clear encoder history while retaining the stream configuration.
+ * \param handle Encoder handle.
+ * \return Status code. See avp_status_t for details.
+ */
+avp_status_t opus_pcm_encode_reset(audio_codec_enc_handle_t handle);
+
+/**
+ * \brief Encode one 2.5, 5, 10, 20, 40 or 60 ms frame.
+ * \param handle Encoder handle.
+ * \param in_frame Interleaved PCM16 input with sample count per channel.
+ * \param out_frame Raw Opus packet buffer and encoded byte count.
+ * \return Status code. See avp_status_t for details.
+ */
+avp_status_t opus_pcm_encode_frame(audio_codec_enc_handle_t handle,
+                                   const audio_codec_enc_in_frame_t *in_frame,
+                                   audio_codec_enc_out_frame_t *out_frame);
 
 #ifdef __cplusplus
 }
