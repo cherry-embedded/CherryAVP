@@ -6,6 +6,8 @@
 #ifndef AUDIO_STREAM_DEMUX_H
 #define AUDIO_STREAM_DEMUX_H
 
+#include "audio_codec.h"
+
 #if defined(CONFIG_CHERRYAVP_AAC)
 #include "aac_container.h"
 #endif

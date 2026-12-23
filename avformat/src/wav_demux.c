@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 #include "wav_container.h"
+#include "adpcm_codec.h"
 
 static int wav_add_overflow(uint32_t lhs, uint32_t rhs, uint32_t *out)
 {
