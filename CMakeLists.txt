@@ -25,6 +25,10 @@ list(APPEND CHERRYAVP_TARGET_SRC
 )
 endif()
 
+if(NOT CONFIG_CHERRYAVP_CUSTOM_ALLOC)
+    sdk_src(port/hpmicro/avp_alloc.c)
+endif()
+
 sdk_src(${CHERRYAVP_TARGET_SRC})
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     sdk_link_libraries(m)
