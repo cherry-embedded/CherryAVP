@@ -723,12 +723,15 @@ if(CONFIG_CHERRYAVP_OPUS)
 list(APPEND CHERRYAVP_TARGET_SRC
     ${LIBOPUS_DIR}/src/opus.c
     ${LIBOPUS_DIR}/src/opus_decoder.c
+    ${LIBOPUS_DIR}/src/opus_encoder.c
     ${LIBOPUS_DIR}/src/opus_multistream.c
     ${LIBOPUS_DIR}/src/opus_multistream_decoder.c
     ${LIBOPUS_DIR}/src/extensions.c
+    ${LIBOPUS_DIR}/src/repacketizer.c
     ${LIBOPUS_DIR}/celt/bands.c
     ${LIBOPUS_DIR}/celt/celt.c
     ${LIBOPUS_DIR}/celt/celt_decoder.c
+    ${LIBOPUS_DIR}/celt/celt_encoder.c
     ${LIBOPUS_DIR}/celt/cwrs.c
     ${LIBOPUS_DIR}/celt/entcode.c
     ${LIBOPUS_DIR}/celt/entdec.c
@@ -801,7 +804,50 @@ list(APPEND CHERRYAVP_TARGET_SRC
     ${LIBOPUS_DIR}/silk/sort.c
     ${LIBOPUS_DIR}/silk/sum_sqr_shift.c
     ${LIBOPUS_DIR}/silk/stereo_decode_pred.c
+    ${LIBOPUS_DIR}/silk/A2NLSF.c
+    ${LIBOPUS_DIR}/silk/NLSF_VQ.c
+    ${LIBOPUS_DIR}/silk/NLSF_encode.c
+    ${LIBOPUS_DIR}/silk/NSQ.c
+    ${LIBOPUS_DIR}/silk/NSQ_del_dec.c
+    ${LIBOPUS_DIR}/silk/VAD.c
+    ${LIBOPUS_DIR}/silk/VQ_WMat_EC.c
+    ${LIBOPUS_DIR}/silk/ana_filt_bank_1.c
+    ${LIBOPUS_DIR}/silk/control_SNR.c
+    ${LIBOPUS_DIR}/silk/control_audio_bandwidth.c
+    ${LIBOPUS_DIR}/silk/enc_API.c
+    ${LIBOPUS_DIR}/silk/encode_indices.c
+    ${LIBOPUS_DIR}/silk/encode_pulses.c
+    ${LIBOPUS_DIR}/silk/init_encoder.c
+    ${LIBOPUS_DIR}/silk/quant_LTP_gains.c
+    ${LIBOPUS_DIR}/silk/stereo_LR_to_MS.c
+    ${LIBOPUS_DIR}/silk/stereo_encode_pred.c
+    ${LIBOPUS_DIR}/silk/stereo_find_predictor.c
+    ${LIBOPUS_DIR}/silk/stereo_quant_pred.c
+    ${LIBOPUS_DIR}/silk/fixed/LTP_analysis_filter_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/LTP_scale_ctrl_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/apply_sine_window_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/autocorr_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/burg_modified_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/corrMatrix_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/encode_frame_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/find_LPC_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/find_LTP_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/find_pitch_lags_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/find_pred_coefs_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/k2a_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/k2a_Q16_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/noise_shape_analysis_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/pitch_analysis_core_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/process_gains_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/regularize_correlations_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/residual_energy16_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/residual_energy_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/schur64_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/schur_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/vector_ops_FIX.c
+    ${LIBOPUS_DIR}/silk/fixed/warped_autocorrelation_FIX.c
     ${CHERRYAVP_AVCODEC_SRC_DIR}/opus_decode.c
+    ${CHERRYAVP_AVCODEC_SRC_DIR}/opus_encode.c
 )
 list(APPEND CHERRYAVP_TARGET_PRIVATE_INCLUDE
     ${LIBOPUS_DIR}/include

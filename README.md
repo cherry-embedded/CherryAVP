@@ -149,7 +149,9 @@ We suggest to use Hardware-based H264 encoder.
 
 #### Opus
 
-- Opus PCM decoder based on **xiph-opus**
+- Enable both the **xiph-opus** PCM16 encoder and decoder with `set(CONFIG_CHERRYAVP_OPUS 1)`.
+- Call `opus_pcm_encode_frame(encoder, &enc_in, &enc_out)` with interleaved PCM16 in `enc_in.buffer` and the sample count per channel in `enc_in.samples_per_channel`. Set `enc_out.buffer` and its byte capacity `enc_out.size`. The encoder writes the packet length in bytes to `enc_out.packet_size` (zero on failure). Frame durations of 2.5, 5, 10, 20, 40 and 60 ms are supported. At 16 kHz, 60 ms means 960 samples per channel. The output is one raw Opus packet, without Ogg framing.
+- See [opus_loopback_demo.c](examples/opus_loopback_demo.c) for reset, buffer checks and round trips.
 - Sample rates: `8000 / 12000 / 16000 / 24000 / 48000`
 - Channels: [1, 2]
 - Output: 16-bit signed interleaved PCM

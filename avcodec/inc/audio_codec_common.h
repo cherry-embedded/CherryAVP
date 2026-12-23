@@ -14,6 +14,7 @@ extern "C" {
 #endif
 
 typedef void *audio_codec_dec_handle_t;
+typedef void *audio_codec_enc_handle_t;
 
 #define AUDIO_CODEC_FOURCC(a, b, c, d)                        \
     ((uint32_t)(uint8_t)(a) | ((uint32_t)(uint8_t)(b) << 8) | \
@@ -51,6 +52,17 @@ typedef struct {
     uint8_t channels;             /*!< Number of channels */
     uint8_t bits_per_sample;      /*!< Bits per sample */
 } audio_codec_dec_out_frame_t;
+
+typedef struct {
+    const int16_t *buffer;        /*!< Interleaved PCM16 input buffer */
+    uint32_t samples_per_channel; /*!< Number of samples per channel */
+} audio_codec_enc_in_frame_t;
+
+typedef struct {
+    uint8_t *buffer;      /*!< Encoded audio output buffer */
+    uint32_t size;        /*!< Output buffer capacity in bytes */
+    uint32_t packet_size; /*!< Encoded bytes, zero on failure */
+} audio_codec_enc_out_frame_t;
 
 static inline uint32_t audio_codec_calc_bitrate_kbps(uint32_t frame_bytes,
                                                      uint32_t sample_rate,
