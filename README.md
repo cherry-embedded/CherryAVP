@@ -145,6 +145,7 @@ We suggest to use Hardware-based H264 encoder.
 - Sample rates (Hz): MPEG 1: `44100 / 48000 / 32000`; MPEG 2: `22050 / 24000 / 16000`; MPEG 2.5: `11025 / 12000 / 8000`
 - Channels: [1, 2]
 - Output: 16-bit signed interleaved PCM
+- With `CONFIG_CHERRYAVP_MP3`, call `mp3_parse_xing_info` on the complete first audio frame after ID3 removal. Duration uses the Xing/Info frame count and recognized LAME/Lavc delay and padding. Streams without this information require a separate duration calculation.
 
 #### Opus
 

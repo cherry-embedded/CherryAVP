@@ -141,6 +141,7 @@ CherryAVP 是一个小而美，低内存，高性能的专为 MCU 设计的 Audi
 - 采样率 (Hz)：MPEG 1：`44100 / 48000 / 32000`；MPEG 2：`22050 / 24000 / 16000`；MPEG 2.5：`11025 / 12000 / 8000`
 - 声道数：[1, 2]
 - 输出：16-bit signed interleaved PCM
+- 启用 `CONFIG_CHERRYAVP_MP3` 后，可向 `mp3_parse_xing_info` 传入跳过 ID3 后的完整首帧。时长根据 Xing/Info 帧数计算，并扣除识别出的 LAME/Lavc 编码延迟及尾部填充。缺少帧数的文件需要另行计算时长。
 
 #### Opus
 

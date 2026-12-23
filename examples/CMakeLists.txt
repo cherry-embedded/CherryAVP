@@ -65,6 +65,10 @@ endfunction()
 cherryavp_example(audio_codec_stream_demo audio_codec_stream_demo.c)
 cherryavp_example(resample_demo resample_demo.c)
 
+if(CONFIG_CHERRYAVP_MP3)
+    cherryavp_example(mp3_xing_demo mp3_xing_demo.c)
+endif()
+
 if(CONFIG_CHERRYAVP_AFE_3A)
 cherryavp_example(afe_3a_demo afe_3a_demo.c)
 endif()
