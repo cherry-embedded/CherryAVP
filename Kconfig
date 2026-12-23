@@ -5,6 +5,10 @@ menuconfig CHERRYAVP
 
 if CHERRYAVP
 
+config CHERRYAVP_OVERRIDE_NEW_DELETE
+    bool "Replace global C++ new/delete with AVP allocators"
+    default n
+
 menu "Container formats"
 
 config CHERRYAVP_WAV
