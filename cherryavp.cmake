@@ -34,6 +34,7 @@ set(CHERRYAVP_TARGET_SRC
     ${CHERRYAVP_AVUTIL_SRC_DIR}/avp_io.c
     ${CHERRYAVP_AVUTIL_SRC_DIR}/avp_packet.c
     ${CHERRYAVP_AVCODEC_SRC_DIR}/audio_decode.c
+    ${CHERRYAVP_AVCODEC_SRC_DIR}/audio_encode.c
     ${CHERRYAVP_AVCODEC_SRC_DIR}/pcm_decode.c
 )
 if(CONFIG_CHERRYAVP_OVERRIDE_NEW_DELETE)
@@ -232,7 +233,6 @@ set(WEBRTC_DIR ${CHERRYAVP_THIRD_PARTY_DIR}/webrtc)
 
 set(WEBRTC_AFE_SRC
     ${WEBRTC_DIR}/common_audio/ring_buffer.c
-    ${WEBRTC_DIR}/common_audio/fft4g.c
     # ${WEBRTC_DIR}/common_audio/signal_processing/auto_corr_to_refl_coef.c
     # ${WEBRTC_DIR}/common_audio/signal_processing/auto_correlation.c
     ${WEBRTC_DIR}/common_audio/signal_processing/complex_bit_reverse.c
@@ -271,10 +271,6 @@ set(WEBRTC_AFE_SRC
     ${WEBRTC_DIR}/common_audio/vad/vad_filterbank.c
     ${WEBRTC_DIR}/common_audio/vad/vad_gmm.c
     ${WEBRTC_DIR}/common_audio/vad/vad_sp.c
-    ${WEBRTC_DIR}/modules/audio_processing/aec/aec_core.c
-    ${WEBRTC_DIR}/modules/audio_processing/aec/aec_rdft.c
-    ${WEBRTC_DIR}/modules/audio_processing/aec/aec_resampler.c
-    ${WEBRTC_DIR}/modules/audio_processing/aec/echo_cancellation.c
     ${WEBRTC_DIR}/modules/audio_processing/utility/delay_estimator.c
     ${WEBRTC_DIR}/modules/audio_processing/utility/delay_estimator_wrapper.c
     ${WEBRTC_DIR}/modules/audio_processing/agc/legacy/analog_agc.c
@@ -291,6 +287,22 @@ if(CONFIG_CHERRYAVP_WEBRTC_OVERRIDE)
     )
 endif()
 
+if(CONFIG_CHERRYAVP_AFE_3A_AEC_FIXED)
+    list(APPEND CHERRYAVP_TARGET_PUBLIC_DEFINITION CONFIG_CHERRYAVP_AFE_3A_AEC_FIXED)
+    list(APPEND WEBRTC_AFE_SRC
+        ${WEBRTC_DIR}/modules/audio_processing/aecm/aecm_core.c
+        ${WEBRTC_DIR}/modules/audio_processing/aecm/aecm_core_c.c
+        ${WEBRTC_DIR}/modules/audio_processing/aecm/echo_control_mobile.c
+    )
+else()
+    list(APPEND WEBRTC_AFE_SRC
+        ${WEBRTC_DIR}/modules/audio_processing/aec/aec_core.c
+        ${WEBRTC_DIR}/modules/audio_processing/aec/aec_rdft.c
+        ${WEBRTC_DIR}/modules/audio_processing/aec/aec_resampler.c
+        ${WEBRTC_DIR}/modules/audio_processing/aec/echo_cancellation.c
+    )
+endif()
+
 if(CONFIG_CHERRYAVP_AFE_3A_NS_FIXED)
     list(APPEND WEBRTC_AFE_SRC
         ${WEBRTC_DIR}/modules/audio_processing/ns/noise_suppression_x.c
@@ -299,12 +311,13 @@ if(CONFIG_CHERRYAVP_AFE_3A_NS_FIXED)
     )
 else()
     list(APPEND WEBRTC_AFE_SRC
+        ${WEBRTC_DIR}/common_audio/fft4g.c
         ${WEBRTC_DIR}/modules/audio_processing/ns/noise_suppression.c
         ${WEBRTC_DIR}/modules/audio_processing/ns/ns_core.c
     )
 endif()
 
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "(x86_64|AMD64|i.86)")
+if(NOT CONFIG_CHERRYAVP_AFE_3A_AEC_FIXED AND CMAKE_SYSTEM_PROCESSOR MATCHES "(x86_64|AMD64|i.86)")
     list(APPEND WEBRTC_AFE_SRC
         ${WEBRTC_DIR}/modules/audio_processing/aec/aec_core_sse2.c
         ${WEBRTC_DIR}/modules/audio_processing/aec/aec_rdft_sse2.c
@@ -638,6 +651,68 @@ set(OPENCORE_AMR_NB_COMMON_SRC
     ${OPENCORE_AMR_NB_COMMON_SRC_DIR}/window_tab.cpp
 )
 
+set(OPENCORE_AMR_NB_ENC_SRC
+    ${OPENCORE_AMR_NB_COMMON_SRC_DIR}/div_32.cpp
+    ${OPENCORE_AMR_NB_COMMON_SRC_DIR}/vad1.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/amrencode.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/autocorr.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/c1035pf.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/c2_11pf.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/c2_9pf.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/c3_14pf.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/c4_17pf.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/c8_31pf.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/calc_cor.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/calc_en.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/cbsearch.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/cl_ltp.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/cod_amr.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/convolve.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/cor_h.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/cor_h_x.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/cor_h_x2.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/corrwght_tab.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/dtx_enc.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/enc_lag3.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/enc_lag6.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/enc_output_format_tab.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/ets_to_if2.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/ets_to_wmf.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/g_adapt.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/g_code.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/g_pitch.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/gain_q.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/hp_max.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/inter_36.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/inter_36_tab.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/l_comp.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/l_extract.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/l_negate.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/lag_wind.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/lag_wind_tab.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/levinson.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/lpc.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/ol_ltp.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/p_ol_wgh.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/pitch_fr.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/pitch_ol.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/pre_big.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/pre_proc.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/prm2bits.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/q_gain_c.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/q_gain_p.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/qgain475.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/qgain795.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/qua_gain.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/s10_8pf.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/set_sign.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/sid_sync.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/sp_enc.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/spreproc.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/spstproc.cpp
+    ${OPENCORE_AMR_NB_ENC_SRC_DIR}/ton_stab.cpp
+)
+
 set(OPENCORE_AMR_WB_DEC_SRC
     ${OPENCORE_AMR_WB_DEC_SRC_DIR}/agc2_amr_wb.cpp
     ${OPENCORE_AMR_WB_DEC_SRC_DIR}/band_pass_6k_7k.cpp
@@ -684,9 +759,11 @@ list(APPEND CHERRYAVP_TARGET_SRC
     ${CHERRYAVP_THIRD_PARTY_DIR}/opencore_patch/amrnb/wrapper.cpp
     ${OPENCORE_AMR_NB_DEC_SRC}
     ${OPENCORE_AMR_NB_COMMON_SRC}
+    ${OPENCORE_AMR_NB_ENC_SRC}
     ${CHERRYAVP_THIRD_PARTY_DIR}/opencore_patch/amrwb/wrapper.cpp
     ${OPENCORE_AMR_WB_DEC_SRC}
     ${CHERRYAVP_AVCODEC_SRC_DIR}/amr_decode.c
+    ${CHERRYAVP_AVCODEC_SRC_DIR}/amr_encode.c
 )
 list(APPEND CHERRYAVP_TARGET_PRIVATE_INCLUDE
     ${OPENCORE_PATCH_DIR}
@@ -702,7 +779,6 @@ list(APPEND CHERRYAVP_TARGET_PRIVATE_INCLUDE
 )
 list(APPEND CHERRYAVP_TARGET_PUBLIC_DEFINITION CONFIG_CHERRYAVP_AMR)
 list(APPEND CHERRYAVP_TARGET_PRIVATE_DEFINITION
-DISABLE_AMRNB_ENCODER
 WMOPS=0
 )
 endif()
@@ -902,7 +978,9 @@ list(APPEND CHERRYAVP_TARGET_SRC
     ${LIBVORBIS_DIR}/lib/sharedbook.c
     ${LIBVORBIS_DIR}/lib/lookup.c
     ${LIBVORBIS_DIR}/lib/bitrate.c
+    ${LIBVORBIS_DIR}/lib/vorbisenc.c
     ${CHERRYAVP_AVCODEC_SRC_DIR}/vorbis_decode.c
+    ${CHERRYAVP_AVCODEC_SRC_DIR}/vorbis_encode.c
 )
 list(APPEND CHERRYAVP_TARGET_PRIVATE_INCLUDE
     ${LIBOGG_PATCH_DIR}
@@ -923,7 +1001,9 @@ endif()
 
 if(CONFIG_CHERRYAVP_ADPCM)
 list(APPEND CHERRYAVP_TARGET_SRC
+    ${CHERRYAVP_AVCODEC_SRC_DIR}/adpcm_common.c
     ${CHERRYAVP_AVCODEC_SRC_DIR}/adpcm_decode.c
+    ${CHERRYAVP_AVCODEC_SRC_DIR}/adpcm_encode.c
 )
 list(APPEND CHERRYAVP_TARGET_PUBLIC_DEFINITION CONFIG_CHERRYAVP_ADPCM)
 endif()
@@ -931,13 +1011,16 @@ endif()
 if(CONFIG_CHERRYAVP_G711)
 list(APPEND CHERRYAVP_TARGET_SRC
     ${CHERRYAVP_AVCODEC_SRC_DIR}/g711_decode.c
+    ${CHERRYAVP_AVCODEC_SRC_DIR}/g711_encode.c
 )
 list(APPEND CHERRYAVP_TARGET_PUBLIC_DEFINITION CONFIG_CHERRYAVP_G711)
 endif()
 
 if(CONFIG_CHERRYAVP_G722)
 list(APPEND CHERRYAVP_TARGET_SRC
+    ${CHERRYAVP_AVCODEC_SRC_DIR}/g722_common.c
     ${CHERRYAVP_AVCODEC_SRC_DIR}/g722_decode.c
+    ${CHERRYAVP_AVCODEC_SRC_DIR}/g722_encode.c
 )
 list(APPEND CHERRYAVP_TARGET_PUBLIC_DEFINITION CONFIG_CHERRYAVP_G722)
 endif()
@@ -960,6 +1043,7 @@ endif()
 if(CONFIG_CHERRYAVP_FLAC)
 list(APPEND CHERRYAVP_TARGET_SRC
     ${CHERRYAVP_AVCODEC_SRC_DIR}/flac_decode.c
+    ${CHERRYAVP_AVCODEC_SRC_DIR}/flac_encode.c
     ${LIBFLAC_SRC_DIR}/bitmath.c
     ${LIBFLAC_SRC_DIR}/bitreader.c
     ${LIBFLAC_SRC_DIR}/cpu.c
@@ -970,6 +1054,9 @@ list(APPEND CHERRYAVP_TARGET_SRC
     ${LIBFLAC_SRC_DIR}/lpc.c
     ${LIBFLAC_SRC_DIR}/md5.c
     ${LIBFLAC_SRC_DIR}/memory.c
+    ${LIBFLAC_SRC_DIR}/bitwriter.c
+    ${LIBFLAC_SRC_DIR}/stream_encoder.c
+    ${LIBFLAC_SRC_DIR}/stream_encoder_framing.c
     ${LIBFLAC_SRC_DIR}/stream_decoder.c
 )
 list(APPEND CHERRYAVP_TARGET_PRIVATE_INCLUDE
@@ -999,6 +1086,11 @@ endif()
 if(CONFIG_CHERRYAVP_ALAC)
 list(APPEND CHERRYAVP_TARGET_SRC
     ${CHERRYAVP_AVCODEC_SRC_DIR}/alac_decode.cpp
+    ${CHERRYAVP_AVCODEC_SRC_DIR}/alac_encode.cpp
+    ${ALAC_DIR}/ALACEncoder.cpp
+    ${ALAC_DIR}/ag_enc.c
+    ${ALAC_DIR}/dp_enc.c
+    ${ALAC_DIR}/matrix_enc.c
     ${ALAC_DIR}/ALACDecoder.cpp
     ${ALAC_DIR}/ALACBitUtilities.c
     ${ALAC_DIR}/EndianPortable.c

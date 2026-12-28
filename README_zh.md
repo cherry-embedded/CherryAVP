@@ -32,19 +32,75 @@ CherryAVP 是一个小而美，低内存，高性能的专为 MCU 设计的 Audi
 
 #### ADPCM
 
-#### AAC
+- 支持 WAV IMA ADPCM 块编码，块大小可调
+- 输入：16-bit signed interleaved PCM
+- 采样率：所有采样率
+- 声道数：[1, 8]
+- 输出：4-bit IMA ADPCM
+
+#### ALAC
+
+- 基于 **apple-alac** 的 ALAC 无损编码器
+- 每帧每声道支持 1～4096 个采样点，支持导出 ALAC magic cookie
+- 输入：16-bit signed interleaved PCM
+- 采样率：所有采样率
+- 声道数：[1, 2]
+- 输出：未封装 CAF 或 M4A 的 ALAC 数据包
 
 #### AMR
 
+- 基于 **opencore-amr** 的 AMR-NB 编码器
+- 支持 DTX，每帧 20 ms（160 个采样点）
+- 输入：16-bit signed mono PCM
+- 采样率 (Hz)：`8000`
+- 声道数：1
+- 码率 (kbps)：`4.75 / 5.15 / 5.90 / 6.70 / 7.40 / 7.95 / 10.2 / 12.2`
+- 输出：带 ToC 的 AMR-NB 帧，不含 AMR 文件头
+
 #### FLAC
+
+- 基于 **xiph-flac** 的 FLAC 无损编码器
+- 支持流式编码，压缩等级可设为 0～8
+- 输入：16-bit signed interleaved PCM
+- 采样率 (Hz)：1～65535，或 65540～655350（步进 10）
+- 声道数：[1, 8]
+- 输出：FLAC 音频流
 
 #### G711
 
-#### MP3
+- 支持 G711A（A-law）和 G711U（μ-law）编码
+- 输入：16-bit signed interleaved PCM
+- 采样率：所有采样率，常用 `8000` Hz
+- 声道数：[1, 255]
+- 输出：8-bit G.711 压扩编码数据
+
+#### G722
+
+- 支持 G.722 ADPCM 编码，支持 6-bit 和 7-bit 紧凑打包
+- 输入：16-bit signed mono PCM
+- 采样率 (Hz)：`8000 / 16000`
+- 声道数：1
+- 码率 (kbps)：`48 / 56 / 64`
+- 输出：6 / 7 / 8-bit ADPCM 码字
 
 #### Opus
 
+- 基于 **xiph-opus** 的 Opus 编码器
+- 支持音频、语音和低延迟模式
+- 支持 CBR、VBR、DTX 和带内 FEC
+- 输入：16-bit signed interleaved PCM
+- 采样率 (Hz)：`8000 / 12000 / 16000 / 24000 / 48000`
+- 声道数：[1, 2]
+- 输出：未封装 Ogg 的 Opus 数据包
+
 #### Vorbis
+
+- 基于 **xiph-vorbis** 和 **xiph-ogg** 的 Vorbis 编码器
+- 支持流式 VBR 编码，质量参数可设为 -0.1～1.0
+- 输入：16-bit signed interleaved PCM
+- 采样率 (Hz)：8000～192000
+- 声道数：[1, 2]
+- 输出：Ogg Vorbis 音频流
 
 ### 视频编码
 
@@ -216,11 +272,11 @@ CherryAVP 是一个小而美，低内存，高性能的专为 MCU 设计的 Audi
 支持以下功能：
 
 - 高通滤波 (HPF)：去除直流和低频噪声
-- 回声消除 (AEC)：基于 WebRTC legacy AEC，支持 far-end reference 输入、stream delay、echo status
+- 回声消除 (AEC)：基于 WebRTC AEC2 或 AECM，支持远端参考输入和流延迟设置
 
-> - AEC 高级能力：支持 metrics、delay logging、drift/skew compensation、extended filter、delay agnostic、next generation AEC
+> - 仅 AEC2 支持 echo status、metrics、delay logging、drift/skew compensation、extended filter、delay agnostic、next generation AEC
 
-- 噪声抑制 (NS)：基于 WebRTC float NS，支持 mild / medium / aggressive 三档策略
+- 噪声抑制 (NS)：基于 WebRTC NS 或 NSX，支持 mild / medium / aggressive 三档策略
 
 > - NS 观测信息：支持获取 prior speech probability 和 noise estimate
 
@@ -306,15 +362,15 @@ CherryAVP 是一个小而美，低内存，高性能的专为 MCU 设计的 Audi
 | xiph-ogg | Ogg bitstream/container | https://android.googlesource.com/platform/external/libogg https://github.com/xiph/ogg/tree/v1.3.6 |
 | xiph-vorbis | Vorbis encoding and decoding | https://android.googlesource.com/platform/external/libvorbis https://github.com/xiph/vorbis/tree/v1.3.7 |
 | opencore-aac | AAC decoding | https://android.googlesource.com/platform/external/opencore/+/61bf9af643abf0011dcf82ae8a436aeb7e8aae97 |
-| opencore-amr | AMR-NB / AMR-WB encoding and decoding | https://android.googlesource.com/platform/external/opencore/+/61bf9af643abf0011dcf82ae8a436aeb7e8aae97 https://sourceforge.net/p/opencore-amr/code/ci/master/tree/ |
+| opencore-amr | AMR-NB encoding and decoding, AMR-WB decoding | https://android.googlesource.com/platform/external/opencore/+/61bf9af643abf0011dcf82ae8a436aeb7e8aae97 https://sourceforge.net/p/opencore-amr/code/ci/master/tree/ |
 | opencore-mp3 | MP3 decoding | https://android.googlesource.com/platform/external/opencore/+/61bf9af643abf0011dcf82ae8a436aeb7e8aae97 |
 | opencore-sbc | SBC decoding | https://android.googlesource.com/platform/external/opencore/+/61bf9af643abf0011dcf82ae8a436aeb7e8aae97 |
 | android-aac | AAC encoding | https://cs.android.com/android/platform/superproject/+/android-latest-release:external/aac/xhe-aac/aacfastenc/src/ |
 | android-sbc | SBC encoding and decoding | https://cs.android.com/android/platform/superproject/+/android-latest-release:packages/modules/Bluetooth/system/embdrv/sbc/ https://github.com/nxp-upstream/libsbc |
 | android-lc3 | LC3 encoding and decoding | https://android.googlesource.com/platform/external/liblc3/|
-| apple-alac | ALAC decoding | https://android.googlesource.com/platform/external/alac/+/3502769fc9053ae2acca2663da1a25f4982023bb |
-| webrtc | AEC2/NS/AGC/VAD | https://webrtc.googlesource.com/src/webrtc/+/e00dfb9675737cba8fc74efde80c11043cb57089 |
-| xiph-speexdsp | AEC/NS/AGC/VAD | https://github.com/xiph/speexdsp/tree/1b28a0f61bc31162979e1f26f3981fc3637095c8 |
+| apple-alac | ALAC encoding and decoding | https://android.googlesource.com/platform/external/alac/+/3502769fc9053ae2acca2663da1a25f4982023bb |
+| webrtc | AEC2/AECM/NS/NSX/AGC/VAD | https://webrtc.googlesource.com/src/webrtc/+/e00dfb9675737cba8fc74efde80c11043cb57089 |
+| xiph-speexdsp 1.2.1 | 音频重采样 | https://github.com/xiph/speexdsp/tree/1b28a0f61bc31162979e1f26f3981fc3637095c8 |
 | athena-signal | AEC/NS/AGC/VAD/DOA/MVDR/GSC | https://github.com/athena-team/athena-signal/tree/master/athena_signal/kernels |
 | kissfft | FFT | https://github.com/mborgerding/kissfft/commit/7bce4153c6bc8aba2db0e889e576f9d00505cbe1 |
 | sonic | sonic | https://github.com/waywardgeek/sonic |

@@ -22,13 +22,17 @@
 #include <amrencode.h>
 #include "interf_dec.h"
 #include "interf_enc.h"
-#include <stdlib.h>
+#include "avp_common.h"
 
 #ifndef DISABLE_AMRNB_DECODER
 void* Decoder_Interface_init(void) {
 	void* ptr = NULL;
 	GSMInitDecode(&ptr, (int8*)"Decoder");
 	return ptr;
+}
+
+int Decoder_Interface_reset(void* state) {
+	return Speech_Decode_Frame_reset(state);
 }
 
 void Decoder_Interface_exit(void* state) {
@@ -52,22 +56,33 @@ struct encoder_state {
 };
 
 void* Encoder_Interface_init(int dtx) {
-	struct encoder_state* state = (struct encoder_state*) malloc(sizeof(struct encoder_state));
-	AMREncodeInit(&state->encCtx, &state->pidSyncCtx, dtx);
+	struct encoder_state* state = (struct encoder_state*) avp_calloc(1, sizeof(struct encoder_state));
+	if (!state) return NULL;
+	if (AMREncodeInit(&state->encCtx, &state->pidSyncCtx, dtx)) {
+		Encoder_Interface_exit(state);
+		return NULL;
+	}
 	return state;
 }
 
 void Encoder_Interface_exit(void* s) {
 	struct encoder_state* state = (struct encoder_state*) s;
 	AMREncodeExit(&state->encCtx, &state->pidSyncCtx);
-	free(state);
+	avp_free(state);
+}
+
+int Encoder_Interface_reset(void* s) {
+	struct encoder_state* state = (struct encoder_state*) s;
+	return AMREncodeReset(state->encCtx, state->pidSyncCtx);
 }
 
 int Encoder_Interface_Encode(void* s, enum Mode mode, const short* speech, unsigned char* out, int forceSpeech) {
 	struct encoder_state* state = (struct encoder_state*) s;
 	enum Frame_Type_3GPP frame_type = (enum Frame_Type_3GPP) mode;
-	int ret = AMREncode(state->encCtx, state->pidSyncCtx, mode, (Word16*) speech, out, &frame_type, AMR_TX_IETF);
-	out[0] |= 0x04;
+	int ret = AMREncode(state->encCtx, state->pidSyncCtx, mode, (Word16*) speech, out, &frame_type, AMR_TX_WMF);
+	(void)forceSpeech;
+	/* WMF and MIME share payload ordering but use different ToC layouts. */
+	if (ret > 0) out[0] = (unsigned char)((frame_type << 3) | 0x04);
 	return ret;
 }
 #endif

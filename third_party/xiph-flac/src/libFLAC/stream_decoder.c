@@ -2572,12 +2572,12 @@ FLAC__bool read_frame_(FLAC__StreamDecoder *decoder, FLAC__bool *got_a_frame, FL
 		/* Got corruption, rewind if possible. Return value of seek
 		* isn't checked, if the seek fails the decoder will continue anyway */
 		if(!FLAC__bitreader_rewind_to_after_last_seen_framesync(decoder->private_->input)){
-#ifndef NDEBUG
+#if !defined(NDEBUG) && FLAC__HAS_FILE
 			flac_fprintf(stderr, "Rewinding, seeking necessary\n");
 #endif
 			if(decoder->private_->seek_callback && decoder->private_->last_seen_framesync){
 				/* Last framesync isn't in bitreader anymore, rewind with seek if possible */
-#ifndef NDEBUG
+#if !defined(NDEBUG) && FLAC__HAS_FILE
 				FLAC__uint64 current_decode_position;
 				if(FLAC__stream_decoder_get_decode_position(decoder, &current_decode_position))
 					flac_fprintf(stderr, "Bitreader was %" PRIu64 " bytes short\n", current_decode_position-decoder->private_->last_seen_framesync);
@@ -2592,7 +2592,7 @@ FLAC__bool read_frame_(FLAC__StreamDecoder *decoder, FLAC__bool *got_a_frame, FL
 				}
 			}
 		}
-#ifndef NDEBUG
+#if !defined(NDEBUG) && FLAC__HAS_FILE
 		else{
 			flac_fprintf(stderr, "Rewinding, seeking not necessary\n");
 		}

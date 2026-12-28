@@ -51,15 +51,20 @@ void* D_IF_init(void) {
 	memset(state, 0, sizeof(*state));
 
 	state->iInputSampleBuf = (int16*) malloc(sizeof(int16)*KAMRWB_NB_BITS_MAX);
+	state->pt_st = (unsigned char*) malloc(pvDecoder_AmrWbMemRequirements());
+
+	D_IF_reset(state);
+	return state;
+}
+
+void D_IF_reset(void* s) {
+	struct state* state = (struct state*) s;
 	state->reset_flag = 0;
 	state->reset_flag_old = 1;
 	state->mode_old = 0;
 	state->rx_state.prev_ft = RX_SPEECH_GOOD;
 	state->rx_state.prev_mode = 0;
-	state->pt_st = (unsigned char*) malloc(pvDecoder_AmrWbMemRequirements());
-
 	pvDecoder_AmrWb_Init(&state->st, state->pt_st, &state->ScratchMem);
-	return state;
 }
 
 void D_IF_exit(void* s) {

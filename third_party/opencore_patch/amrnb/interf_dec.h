@@ -24,6 +24,7 @@ extern "C" {
 #endif
 
 void* Decoder_Interface_init(void);
+int Decoder_Interface_reset(void* state);
 void Decoder_Interface_exit(void* state);
 void Decoder_Interface_Decode(void* state, const unsigned char* in, short* out, int bfi);
 

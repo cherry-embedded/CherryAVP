@@ -40,6 +40,7 @@ enum Mode {
 #endif
 
 void* Encoder_Interface_init(int dtx);
+int Encoder_Interface_reset(void* state);
 void Encoder_Interface_exit(void* state);
 int Encoder_Interface_Encode(void* state, enum Mode mode, const short* speech, unsigned char* out, int forceSpeech);
 

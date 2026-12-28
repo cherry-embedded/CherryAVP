@@ -276,10 +276,15 @@ static int flac_demux_frame_header_matches(const flac_demux_t *demuxer,
         return 1;
     }
 
-    if (streaminfo->total_samples == 0u ||
-        frame->block_size == 0u ||
+    if (frame->block_size == 0u ||
         frame->block_size > streaminfo->max_block_size) {
         return 0;
+    }
+
+    /* Non-seekable encoders cannot backpatch STREAMINFO. A short block
+     * is valid only at EOF, checked after scanning for the next header. */
+    if (streaminfo->total_samples == 0u) {
+        return 1;
     }
 
     if (frame->header.blocking_strategy == 0u) {
@@ -352,7 +357,8 @@ static avp_status_t flac_demux_packet_read(flac_demux_t *demuxer,
 static avp_status_t flac_demux_validate_current_header(flac_demux_t *demuxer,
                                                        avp_packet_t *packet,
                                                        uint32_t packet_offset,
-                                                       uint32_t stream_end)
+                                                       uint32_t stream_end,
+                                                       bool *short_block)
 {
     flac_frame_info_t frame;
     avp_status_t st;
@@ -382,6 +388,7 @@ static avp_status_t flac_demux_validate_current_header(flac_demux_t *demuxer,
 
         st = flac_parse_frame_header(packet->buf, parse_size, &frame);
         if (st == AVP_OK) {
+            *short_block = frame.block_size < demuxer->header.streaminfo.min_block_size;
             return flac_demux_frame_header_matches(demuxer, &frame) ?
                        AVP_OK :
                        AVP_EBADFRAME;
@@ -500,6 +507,7 @@ avp_status_t flac_demux_read_packet(flac_demux_t *demuxer,
 {
     uint32_t stream_end;
     uint32_t frame_size = 0;
+    bool short_block = false;
     uint32_t packet_offset;
     avp_status_t st;
 
@@ -537,7 +545,8 @@ avp_status_t flac_demux_read_packet(flac_demux_t *demuxer,
     st = flac_demux_validate_current_header(demuxer,
                                             packet,
                                             packet_offset,
-                                            stream_end);
+                                            stream_end,
+                                            &short_block);
     if (st != AVP_OK) {
         return st;
     }
@@ -550,7 +559,8 @@ avp_status_t flac_demux_read_packet(flac_demux_t *demuxer,
     if (st != AVP_OK && st != AVP_ENOENT) {
         return st;
     }
-    if (frame_size < FLAC_MIN_FRAME_HEADER_SIZE || packet->size != frame_size) {
+    if ((short_block && st != AVP_ENOENT) ||
+        frame_size < FLAC_MIN_FRAME_HEADER_SIZE || packet->size != frame_size) {
         return AVP_EBADFRAME;
     }
 

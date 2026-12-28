@@ -64,7 +64,10 @@ avp_status_t opus_pcm_encode_frame(audio_codec_enc_handle_t handle,
         return AVP_EINVAL;
     }
     out_frame->packet_size = 0u;
-    if (handle == NULL || in_frame == NULL || in_frame->buffer == NULL ||
+    if (handle == NULL || in_frame == NULL) {
+        return handle == NULL ? AVP_EINVAL : AVP_OK;
+    }
+    if (in_frame->buffer == NULL ||
         out_frame->buffer == NULL || in_frame->samples_per_channel == 0u ||
         in_frame->samples_per_channel > OPUS_CODEC_MAX_FRAME_SAMPLES || out_frame->size > INT32_MAX) {
         return AVP_EINVAL;

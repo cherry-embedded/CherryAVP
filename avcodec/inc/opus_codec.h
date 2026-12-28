@@ -107,7 +107,7 @@ avp_status_t opus_pcm_encode_reset(audio_codec_enc_handle_t handle);
 /**
  * \brief Encode one 2.5, 5, 10, 20, 40 or 60 ms frame.
  * \param handle Encoder handle.
- * \param in_frame Interleaved PCM16 input with sample count per channel.
+ * \param in_frame Interleaved PCM16 and sample count per channel, or NULL to drain.
  * \param out_frame Raw Opus packet buffer and encoded byte count.
  * \return Status code. See avp_status_t for details.
  */

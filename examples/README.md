@@ -256,3 +256,34 @@ python3 custom_demo/sd_fatfs/CherryAVP/examples/plot_mfcc.py \
 ffmpeg -hide_banner -encoders | grep -Ei \
   'aac|alac|amr|adpcm|flac|mp3|opus|vorbis|sbc|pcm'
 ```
+
+## 音频流式编解码
+
+在 CherryAVP 根目录构建示例，使用 16 kHz 单声道 PCM 测试 FLAC 无损回读。
+
+```bash
+cmake -S examples -B build
+cmake --build build --target audio_codec_encode_stream_demo audio_codec_decode_stream_demo
+ffmpeg -y -i input.wav -ar 16000 -ac 1 -f s16le input.pcm
+build/examples/audio_codec_encode_stream_demo flac input.pcm output.flac 16000 1
+build/examples/audio_codec_decode_stream_demo flac output.flac decoded.pcm
+cmp input.pcm decoded.pcm
+```
+
+编码命令为 `audio_codec_encode_stream_demo <codec> <input.pcm> <output> <rate> <channels> [frame_count]`。
+输入为无文件头的交错 PCM16，采样率和声道数须与输入一致。省略帧数或传入 0 时处理整个文件。
+
+| 编码参数 | 输出文件 | 解码参数 | 输入限制 |
+| --- | --- | --- | --- |
+| g711a、g711u | WAV | wav | 单声道或双声道 |
+| g722 | WAV | wav | 16000 Hz 单声道，输出 64 kbps |
+| adpcm | WAV IMA ADPCM | wav | 单声道或双声道，每块每声道 505 个采样点 |
+| amr | AMR-NB | amr | 8000 Hz 单声道，输出 12.2 kbps，每帧 160 个采样点 |
+| flac | FLAC | flac | 单声道或双声道，压缩等级 5 |
+| opus | Ogg Opus | ogg | 8000、12000、16000、24000 或 48000 Hz，单声道或双声道，每帧 20 ms |
+| vorbis | Ogg Vorbis | ogg | 8000～65535 Hz，单声道或双声道，质量参数为 0.4 |
+
+示例接受 1～65535 Hz 范围内各编码器支持的采样率。G.722、IMA ADPCM 和 AMR-NB 在末尾补零至完整采样对、编码块或帧。
+Ogg Opus 写入预跳过量和结束位置。当前解码示例按完整帧输出 PCM，会保留 Opus 编码延迟和末尾填充。
+
+ALAC 裸包回环见 `audio_codec_loopback_demo.c`。打开编码器时将 `alac_config.decoder_config` 指向 `alac_dec_config_t`，即可取得解码所需的 magic cookie。

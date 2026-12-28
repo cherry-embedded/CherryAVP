@@ -63,7 +63,7 @@ run_stream_case()
     local output="${OUT_DIR}/${name}.pcm"
 
     run_case "${name}" "${output}" \
-        "${BUILD_DIR}/examples/audio_codec_stream_demo" \
+        "${BUILD_DIR}/examples/audio_codec_decode_stream_demo" \
         "${codec}" "${input}" "${output}" "${FRAME_COUNT}"
 }
 
@@ -327,6 +327,7 @@ generate_test_files "${EXAMPLE_FILES_DIR}/jinitaimei.wav" "${TEST_FILES_DIR}"
 note ""
 
 note "Dedicated demos"
+run_case "audio_codec_loopback" "" "${BUILD_DIR}/examples/audio_codec_loopback_demo"
 mkdir -p "${OUT_DIR}/avi_dump"
 run_case "avi_demo" "${OUT_DIR}/avi_dump" \
     "${BUILD_DIR}/examples/avi_demo" \
@@ -453,7 +454,43 @@ for filter_type in "${!filter_types[@]}"; do
 done
 
 note ""
-note "audio_codec_stream_demo"
+note "audio_codec_encode_stream_demo"
+for rate in 8000 16000 32000 44100 48000; do
+    pcm="${TEST_FILES_DIR}/jinitaimei_${rate}_mono.pcm"
+    note "Generating ${rate} Hz mono PCM..."
+    if ! ffmpeg -hide_banner -loglevel error -y \
+        -i "${EXAMPLE_FILES_DIR}/jinitaimei.wav" -ar "${rate}" -ac 1 -f s16le "${pcm}"; then
+        note "[FAIL] Cannot generate ${pcm}"
+        fail_count=$((fail_count + 1))
+        continue
+    fi
+
+    for codec in g711a g711u g722 adpcm flac opus; do
+        name="${codec}_${rate}"
+        if [[ ( "${codec}" == g722 && "${rate}" != 16000 ) ||
+              ( "${codec}" == opus && ! "${rate}" =~ ^(8000|12000|16000|24000|48000)$ ) ]]; then
+            note "[SKIP] ${codec} does not support ${rate} Hz in this demo"
+            skip_count=$((skip_count + 1))
+            continue
+        fi
+        case "${codec}" in
+            flac) ext=flac ;;
+            opus) ext=ogg ;;
+            *) ext=wav ;;
+        esac
+        encoded="${OUT_DIR}/encode_${name}.${ext}"
+        passed_before=${pass_count}
+        run_case "encode_${name}" "${encoded}" \
+            "${BUILD_DIR}/examples/audio_codec_encode_stream_demo" \
+            "${codec}" "${pcm}" "${encoded}" "${rate}" 1 "${FRAME_COUNT}"
+        if (( pass_count > passed_before )); then
+            run_stream_case "decode_${name}" "${ext}" "${encoded}"
+        fi
+    done
+done
+
+note ""
+note "audio_codec_decode_stream_demo"
 run_stream_case "stream_aac" aac "${TEST_FILES_DIR}/jinitaimei.aac"
 run_stream_case "stream_amr" amr "${TEST_FILES_DIR}/jinitaimei.amr"
 run_stream_case "stream_amr_wb" amr "${EXAMPLE_FILES_DIR}/amr_wb_min.awb"

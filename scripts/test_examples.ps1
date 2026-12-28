@@ -107,7 +107,7 @@ function Invoke-StreamCase {
     )
 
     $outputFile = Join-Path $outDir "$Name.pcm"
-    Invoke-Case $Name $outputFile (Join-Path $exampleBinDir 'audio_codec_stream_demo.exe') @(
+    Invoke-Case $Name $outputFile (Join-Path $exampleBinDir 'audio_codec_decode_stream_demo.exe') @(
         $Codec, $InputFile, $outputFile, $frameCount
     )
 }
@@ -511,11 +511,11 @@ if ($cmakeStatus -ne 0) {
 Write-Note ''
 
 $exampleBinDir = Join-Path $buildDir 'examples'
-$exampleProbe = Join-Path $exampleBinDir 'audio_codec_stream_demo.exe'
+$exampleProbe = Join-Path $exampleBinDir 'audio_codec_decode_stream_demo.exe'
 if (-not (Test-Path -LiteralPath $exampleProbe -PathType Leaf)) {
     foreach ($configuration in @('Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel')) {
         $configurationBinDir = Join-Path $exampleBinDir $configuration
-        if (Test-Path -LiteralPath (Join-Path $configurationBinDir 'audio_codec_stream_demo.exe') -PathType Leaf) {
+        if (Test-Path -LiteralPath (Join-Path $configurationBinDir 'audio_codec_decode_stream_demo.exe') -PathType Leaf) {
             $exampleBinDir = $configurationBinDir
             break
         }
@@ -661,7 +661,45 @@ for ($filterIndex = 0; $filterIndex -lt $filterTypes.Count; $filterIndex++) {
 }
 
 Write-Note ''
-Write-Note 'audio_codec_stream_demo'
+Write-Note 'audio_codec_encode_stream_demo'
+foreach ($rate in 8000, 16000, 32000, 44100, 48000) {
+    $pcm = Join-Path $testFilesDir "jinitaimei_${rate}_mono.pcm"
+    Write-Note "Generating $rate Hz mono PCM..."
+    if ((Invoke-Ffmpeg @(
+        '-hide_banner', '-loglevel', 'error', '-y',
+        '-i', (Join-Path $exampleFilesDir 'jinitaimei.wav'), '-ar', "$rate", '-ac', '1', '-f', 's16le', $pcm
+    )) -ne 0) {
+        Write-Note "[FAIL] Cannot generate $pcm"
+        $failCount++
+        continue
+    }
+
+    foreach ($codec in 'g711a', 'g711u', 'g722', 'adpcm', 'flac', 'opus') {
+        $name = "${codec}_$rate"
+        if (($codec -eq 'g722' -and $rate -ne 16000) -or
+            ($codec -eq 'opus' -and $rate -notin @(8000, 12000, 16000, 24000, 48000))) {
+            Write-Note "[SKIP] $codec does not support $rate Hz in this demo"
+            $skipCount++
+            continue
+        }
+        $ext = switch ($codec) {
+            'flac' { 'flac' }
+            'opus' { 'ogg' }
+            default { 'wav' }
+        }
+        $encoded = Join-Path $outDir "encode_$name.$ext"
+        $passedBefore = $passCount
+        Invoke-Case "encode_$name" $encoded (Join-Path $exampleBinDir 'audio_codec_encode_stream_demo.exe') @(
+            $codec, $pcm, $encoded, "$rate", '1', $frameCount
+        )
+        if ($passCount -gt $passedBefore) {
+            Invoke-StreamCase "decode_$name" $ext $encoded
+        }
+    }
+}
+
+Write-Note ''
+Write-Note 'audio_codec_decode_stream_demo'
 Invoke-StreamCase 'stream_aac' 'aac' (Join-Path $testFilesDir 'jinitaimei.aac')
 Invoke-StreamCase 'stream_amr' 'amr' (Join-Path $testFilesDir 'jinitaimei.amr')
 Invoke-StreamCase 'stream_amr_wb' 'amr' (Join-Path $exampleFilesDir 'amr_wb_min.awb')

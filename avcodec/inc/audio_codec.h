@@ -107,8 +107,68 @@ avp_status_t audio_codec_dec_reset(audio_codec_dec_handle_t handle);
  * \return Status code. See avp_status_t for details.
  */
 avp_status_t audio_codec_dec_frame(audio_codec_dec_handle_t handle,
-                                          audio_codec_dec_in_frame_t *in_frame,
-                                          audio_codec_dec_out_frame_t *out_frame);
+                                   audio_codec_dec_in_frame_t *in_frame,
+                                   audio_codec_dec_out_frame_t *out_frame);
+
+typedef struct {
+    uint32_t codec_type;
+#if defined(CONFIG_CHERRYAVP_OPUS)
+    opus_enc_config_t opus_config;
+#endif
+#if defined(CONFIG_CHERRYAVP_ADPCM)
+    adpcm_enc_config_t adpcm_config;
+#endif
+#if defined(CONFIG_CHERRYAVP_G711)
+    g711_enc_config_t g711_config;
+#endif
+#if defined(CONFIG_CHERRYAVP_G722)
+    g722_enc_config_t g722_config;
+#endif
+#if defined(CONFIG_CHERRYAVP_FLAC)
+    flac_enc_config_t flac_config;
+#endif
+#if defined(CONFIG_CHERRYAVP_AMR)
+    amr_enc_config_t amr_config;
+#endif
+#if defined(CONFIG_CHERRYAVP_ALAC)
+    alac_enc_config_t alac_config;
+#endif
+#if defined(CONFIG_CHERRYAVP_VORBIS)
+    vorbis_enc_config_t vorbis_config;
+#endif
+} audio_codec_enc_config_t;
+
+/**
+ * \brief Open and initialize the encoder.
+ * \param config Codec type, PCM format and codec-specific settings.
+ * \return Encoder handle or NULL on failure.
+ */
+audio_codec_enc_handle_t audio_codec_enc_open(const audio_codec_enc_config_t *config);
+
+/**
+ * \brief Close the encoder and release resources.
+ * \param handle Encoder handle.
+ */
+void audio_codec_enc_close(audio_codec_enc_handle_t handle);
+
+/**
+ * \brief Clear encoder history while retaining the stream configuration.
+ * \param handle Encoder handle.
+ * \return Status code. See avp_status_t for details.
+ */
+avp_status_t audio_codec_enc_reset(audio_codec_enc_handle_t handle);
+
+/**
+ * \brief Encode PCM input or drain pending output.
+ * Pass NULL as in_frame at end of stream until packet_size is zero.
+ * \param handle Encoder handle.
+ * \param in_frame Interleaved PCM16 and sample count per channel, or NULL to drain.
+ * \param out_frame Output buffer and capacity. packet_size receives the number of bytes written.
+ * \return Status code. See avp_status_t for details.
+ */
+avp_status_t audio_codec_enc_frame(audio_codec_enc_handle_t handle,
+                                   const audio_codec_enc_in_frame_t *in_frame,
+                                   audio_codec_enc_out_frame_t *out_frame);
 
 #ifdef __cplusplus
 }

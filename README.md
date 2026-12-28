@@ -32,21 +32,75 @@ CherryAVP is a tiny and beautiful, low-memory and high-performance audio and vid
 
 #### ADPCM
 
-#### AAC
+- Supports WAV IMA ADPCM block encoding with configurable block size
+- Input: 16-bit signed interleaved PCM
+- Sample rates: all sample rates
+- Channels: [1, 8]
+- Output: 4-bit IMA ADPCM
+
+#### ALAC
+
+- Lossless ALAC encoder based on **apple-alac**
+- Supports 1–4096 samples per channel per frame and ALAC magic cookie export
+- Input: 16-bit signed interleaved PCM
+- Sample rates: all sample rates
+- Channels: [1, 2]
+- Output: raw ALAC packets without CAF or M4A framing
 
 #### AMR
 
+- AMR-NB encoder based on **opencore-amr**
+- Supports DTX and 20 ms frames (160 samples)
+- Input: 16-bit signed mono PCM
+- Sample rates (Hz): `8000`
+- Channels: 1
+- Bitrates (kbps): `4.75 / 5.15 / 5.90 / 6.70 / 7.40 / 7.95 / 10.2 / 12.2`
+- Output: AMR-NB frames with ToC, without the AMR file header
+
 #### FLAC
+
+- Lossless FLAC encoder based on **xiph-flac**
+- Supports streaming encoding with compression levels 0–8
+- Input: 16-bit signed interleaved PCM
+- Sample rates (Hz): 1–65535 or 65540–655350 in steps of 10
+- Channels: [1, 8]
+- Output: FLAC audio stream
 
 #### G711
 
+- Supports G711A (A-law) and G711U (μ-law) encoding
+- Input: 16-bit signed interleaved PCM
+- Sample rates: all sample rates, typically `8000` Hz
+- Channels: [1, 255]
+- Output: 8-bit companded G.711 data
+
 #### G722
 
-#### MP3
+- Supports G.722 ADPCM encoding with optional 6-bit and 7-bit packing
+- Input: 16-bit signed mono PCM
+- Sample rates (Hz): `8000 / 16000`
+- Channels: 1
+- Bitrates (kbps): `48 / 56 / 64`
+- Output: 6 / 7 / 8-bit ADPCM codes
 
 #### Opus
 
+- Opus encoder based on **xiph-opus**
+- Supports audio, VoIP and low-delay modes
+- Supports CBR, VBR, DTX and in-band FEC
+- Input: 16-bit signed interleaved PCM
+- Sample rates (Hz): `8000 / 12000 / 16000 / 24000 / 48000`
+- Channels: [1, 2]
+- Output: raw Opus packets without Ogg framing
+
 #### Vorbis
+
+- Vorbis encoder based on **xiph-vorbis** and **xiph-ogg**
+- Supports streaming VBR encoding with quality settings from -0.1 to 1.0
+- Input: 16-bit signed interleaved PCM
+- Sample rates (Hz): 8000–192000
+- Channels: [1, 2]
+- Output: Ogg Vorbis audio stream
 
 ### Video Encoding
 
@@ -220,11 +274,11 @@ We suggest to use Hardware-based H264 decoder.
 Implemented features:
 
 - High-pass filter (HPF): removes DC offset and low-frequency noise
-- Acoustic echo cancellation (AEC): based on WebRTC legacy AEC, with far-end reference input, stream delay, and echo status
+- Acoustic echo cancellation (AEC): WebRTC AEC2 or AECM with far-end reference input and stream delay
 
-> - Advanced AEC options: metrics, delay logging, drift/skew compensation, extended filter, delay agnostic mode, and next generation AEC
+> - AEC2 only: echo status, metrics, delay logging, drift/skew compensation, extended filter, delay agnostic mode, and next generation AEC
 
-- Noise suppression (NS): based on WebRTC float NS, with mild / medium / aggressive policies
+- Noise suppression (NS): based on WebRTC NS or NSX, with mild / medium / aggressive policies
 
 > - NS observation data: prior speech probability and noise estimate getters
 
@@ -284,15 +338,15 @@ Run with the following command to test all cases.
 | xiph-ogg | Ogg bitstream/container | https://android.googlesource.com/platform/external/libogg https://github.com/xiph/ogg/tree/v1.3.6 |
 | xiph-vorbis | Vorbis encoding and decoding | https://android.googlesource.com/platform/external/libvorbis https://github.com/xiph/vorbis/tree/v1.3.7 |
 | opencore-aac | AAC decoding | https://android.googlesource.com/platform/external/opencore/+/61bf9af643abf0011dcf82ae8a436aeb7e8aae97 |
-| opencore-amr | AMR-NB / AMR-WB encoding and decoding | https://android.googlesource.com/platform/external/opencore/+/61bf9af643abf0011dcf82ae8a436aeb7e8aae97 https://sourceforge.net/p/opencore-amr/code/ci/master/tree/ |
+| opencore-amr | AMR-NB encoding and decoding, AMR-WB decoding | https://android.googlesource.com/platform/external/opencore/+/61bf9af643abf0011dcf82ae8a436aeb7e8aae97 https://sourceforge.net/p/opencore-amr/code/ci/master/tree/ |
 | opencore-mp3 | MP3 decoding | https://android.googlesource.com/platform/external/opencore/+/61bf9af643abf0011dcf82ae8a436aeb7e8aae97 |
 | opencore-sbc | SBC decoding | https://android.googlesource.com/platform/external/opencore/+/61bf9af643abf0011dcf82ae8a436aeb7e8aae97 |
 | android-aac | AAC encoding | https://cs.android.com/android/platform/superproject/+/android-latest-release:external/aac/xhe-aac/aacfastenc/src/ |
 | android-sbc | SBC encoding and decoding | https://cs.android.com/android/platform/superproject/+/android-latest-release:packages/modules/Bluetooth/system/embdrv/sbc/ https://github.com/nxp-upstream/libsbc |
 | android-lc3 | LC3 encoding and decoding | https://android.googlesource.com/platform/external/liblc3/|
-| apple-alac | ALAC decoding | https://android.googlesource.com/platform/external/alac/+/3502769fc9053ae2acca2663da1a25f4982023bb |
-| webrtc | AEC2/NS/AGC/VAD | https://webrtc.googlesource.com/src/webrtc/+/e00dfb9675737cba8fc74efde80c11043cb57089 |
-| xiph-speexdsp | AEC/NS/AGC/VAD | https://github.com/xiph/speexdsp/tree/1b28a0f61bc31162979e1f26f3981fc3637095c8 |
+| apple-alac | ALAC encoding and decoding | https://android.googlesource.com/platform/external/alac/+/3502769fc9053ae2acca2663da1a25f4982023bb |
+| webrtc | AEC2/AECM/NS/NSX/AGC/VAD | https://webrtc.googlesource.com/src/webrtc/+/e00dfb9675737cba8fc74efde80c11043cb57089 |
+| xiph-speexdsp 1.2.1 | Audio resampling | https://github.com/xiph/speexdsp/tree/1b28a0f61bc31162979e1f26f3981fc3637095c8 |
 | athena-signal | AEC/NS/AGC/VAD/DOA/MVDR/GSC | https://github.com/athena-team/athena-signal/tree/master/athena_signal/kernels |
 | kissfft | FFT | https://github.com/mborgerding/kissfft/commit/7bce4153c6bc8aba2db0e889e576f9d00505cbe1 |
 | sonic | sonic | https://github.com/waywardgeek/sonic |

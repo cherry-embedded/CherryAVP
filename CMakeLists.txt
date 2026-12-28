@@ -12,17 +12,23 @@ if(TARGET CherryAVP)
     set_target_properties(CherryAVP PROPERTIES EXCLUDE_FROM_ALL TRUE)
 endif()
 
-if(CONFIG_CHERRYAVP_WEBRTC_OVERRIDE)
-list(APPEND CHERRYAVP_TARGET_SRC
-    ${CMAKE_CURRENT_SOURCE_DIR}/dsp_acc/hpmicro/webrtc_aec_core.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/dsp_acc/hpmicro/webrtc_aec_rdft.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/dsp_acc/hpmicro/webrtc_nsx_core.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/dsp_acc/hpmicro/webrtc_complex_bit_reverse.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/dsp_acc/hpmicro/webrtc_complex_fft.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/dsp_acc/hpmicro/webrtc_min_max_operations.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/dsp_acc/hpmicro/webrtc_spl_sqrt.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/dsp_acc/hpmicro/webrtc_spl_sqrt_floor.c
-)
+if(CONFIG_CHERRYAVP_AFE_3A AND CONFIG_CHERRYAVP_WEBRTC_OVERRIDE)
+    if(NOT CONFIG_CHERRYAVP_AFE_3A_AEC_FIXED)
+        list(APPEND CHERRYAVP_TARGET_SRC
+            ${CMAKE_CURRENT_SOURCE_DIR}/dsp_acc/hpmicro/webrtc_aec_core.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/dsp_acc/hpmicro/webrtc_aec_rdft.c
+        )
+    endif()
+    if(CONFIG_CHERRYAVP_AFE_3A_NS_FIXED)
+        list(APPEND CHERRYAVP_TARGET_SRC ${CMAKE_CURRENT_SOURCE_DIR}/dsp_acc/hpmicro/webrtc_nsx_core.c)
+    endif()
+    list(APPEND CHERRYAVP_TARGET_SRC
+        ${CMAKE_CURRENT_SOURCE_DIR}/dsp_acc/hpmicro/webrtc_complex_bit_reverse.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/dsp_acc/hpmicro/webrtc_complex_fft.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/dsp_acc/hpmicro/webrtc_min_max_operations.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/dsp_acc/hpmicro/webrtc_spl_sqrt.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/dsp_acc/hpmicro/webrtc_spl_sqrt_floor.c
+    )
 endif()
 
 if(NOT CONFIG_CHERRYAVP_CUSTOM_ALLOC)

@@ -13,73 +13,73 @@ menu "Container formats"
 
 config CHERRYAVP_WAV
     bool "Enable WAV Container"
-    default y
+    default n
 
 config CHERRYAVP_AVI
     bool "Enable AVI Container"
-    default y
+    default n
 
 config CHERRYAVP_M4A
     bool "Enable M4A Container"
     select CHERRYAVP_AAC
     select CHERRYAVP_ALAC
-    default y
+    default n
 
 config CHERRYAVP_MP4
     bool "Enable MP4 Container"
     select CHERRYAVP_AAC
     select CHERRYAVP_ALAC
-    default y
+    default n
 
 config CHERRYAVP_OGG
     bool "Enable OGG Container"
     select CHERRYAVP_OPUS
     select CHERRYAVP_VORBIS
-    default y
+    default n
 
 endmenu
 
 menu "Audio codecs"
 
 config CHERRYAVP_FLAC
-    bool "Enable FLAC codec and container"
-    default y
+    bool "Enable FLAC encoder, decoder and container"
+    default n
 
 config CHERRYAVP_ALAC
-    bool "Enable ALAC codec and container"
-    default y
+    bool "Enable ALAC encoder, decoder and container"
+    default n
 
 config CHERRYAVP_MP3
     bool "Enable MP3 codec and container"
-    default y
+    default n
 
 config CHERRYAVP_AAC
     bool "Enable AAC codec and container"
-    default y
+    default n
 
 config CHERRYAVP_AMR
-    bool "Enable AMR codec and container"
-    default y
+    bool "Enable AMR-NB encoder, AMR-NB and AMR-WB decoders and container"
+    default n
 
 config CHERRYAVP_ADPCM
-    bool "Enable ADPCM codec and container"
-    default y
+    bool "Enable IMA ADPCM encoder and decoder"
+    default n
 
 config CHERRYAVP_G711
-    bool "Enable G711 codec and container"
-    default y
+    bool "Enable G711 encoder and decoder"
+    default n
 
 config CHERRYAVP_G722
-    bool "Enable G722 codec and container"
-    default y
+    bool "Enable G722 encoder and decoder"
+    default n
 
 config CHERRYAVP_OPUS
     bool "Enable Opus encoder and decoder"
-    default y
+    default n
 
 config CHERRYAVP_VORBIS
-    bool "Enable VORBIS codec and container"
-    default y
+    bool "Enable Vorbis encoder and decoder"
+    default n
 
 config CHERRYAVP_MP3_DECODER_OPENCORE
     bool "Use OpenCORE MP3 decoder"
@@ -97,7 +97,7 @@ menu "Audio processing"
 
 config CHERRYAVP_MFCC
     bool "Enable MFCC module"
-    default y
+    default n
 
 config CHERRYAVP_MFCC_RFFT_OVERRIDE
     bool "Use external Q15 RFFT for MFCC"
@@ -106,7 +106,7 @@ config CHERRYAVP_MFCC_RFFT_OVERRIDE
 
 config CHERRYAVP_BFCC
     bool "Enable BFCC module"
-    default y
+    default n
 
 config CHERRYAVP_BFCC_RFFT_OVERRIDE
     bool "Use external Q15 RFFT for BFCC"
@@ -115,52 +115,57 @@ config CHERRYAVP_BFCC_RFFT_OVERRIDE
 
 config CHERRYAVP_SWR
     bool "Enable Software resampler module"
-    default y
+    default n
 
 config CHERRYAVP_AFE_3A
     bool "Enable AFE 3A module"
-    default y
+    default n
+
+config CHERRYAVP_AFE_3A_AEC_FIXED
+    bool "Use fixed-point WebRTC AECM (8/16 kHz)"
+    depends on CHERRYAVP_AFE_3A
+    default yy
 
 config CHERRYAVP_AFE_3A_NS_FIXED
-    bool "Enable AFE 3A noise suppression with fixed point"
+    bool "Use fixed-point WebRTC NSX"
     depends on CHERRYAVP_AFE_3A
-    default n
+    default y
 
 config CHERRYAVP_AFE_HOWLING
     bool "Enable AFE howling module"
-    default y
+    default n
 
 config CHERRYAVP_AE_FILTER
     bool "Enable AE Filter module"
-    default y
+    default n
 
 config CHERRYAVP_AE_COMPRESSOR
     bool "Enable AE compressor module"
-    default y
+    default n
 
 config CHERRYAVP_AE_EQ
     bool "Enable AE eq module"
-    default y
+    default n
 
 config CHERRYAVP_AE_LIMITER
     bool "Enable AE limiter module"
-    default y
+    default n
 
 config CHERRYAVP_AE_MIXER
     bool "Enable AE mixer module"
-    default y
+    default n
 
 config CHERRYAVP_AE_REVERB
     bool "Enable AE reverb module"
-    default y
+    default n
 
 config CHERRYAVP_AE_SONIC
     bool "Enable AE Sonic module"
-    default y
+    default n
 
 config CHERRYAVP_AE_VOL
     bool "Enable AE Volume module"
-    default y
+    default n
 
 endmenu
 
