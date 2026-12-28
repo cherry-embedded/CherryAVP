@@ -16,8 +16,8 @@ extern "C" {
 
 /** @brief Frame window configuration in milliseconds. */
 typedef struct {
-    uint32_t size_ms;       /**< Frame length in milliseconds. */
-    uint32_t step_size_ms;  /**< Frame step in milliseconds. */
+    uint32_t size_ms;      /**< Frame length in milliseconds. */
+    uint32_t step_size_ms; /**< Frame step in milliseconds. */
 } avp_bfcc_window_config_t;
 
 /** @brief Bark filterbank configuration. */
@@ -29,10 +29,10 @@ typedef struct {
 
 /** @brief BFCC processing configuration. */
 typedef struct {
-    uint32_t sample_rate;                     /**< Input sample rate in Hz. */
-    avp_bfcc_window_config_t window;          /**< Framing configuration. */
+    uint32_t sample_rate;                    /**< Input sample rate in Hz. */
+    avp_bfcc_window_config_t window;         /**< Framing configuration. */
     avp_bfcc_filterbank_config_t filterbank; /**< Bark filterbank configuration. */
-    uint32_t num_coefficients;                /**< Number of BFCC coefficients per frame. */
+    uint32_t num_coefficients;               /**< Number of BFCC coefficients per frame. */
 } avp_bfcc_config_t;
 
 typedef struct {

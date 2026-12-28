@@ -103,7 +103,8 @@ static void avp_bfcc_quantize_filterbank_weights(float float_weight,
 {
     *weight = (int16_t)floorf(float_weight * (float)(1u << AVP_BFCC_FILTERBANK_BITS) + 0.5f);
     *unweight = (int16_t)floorf((1.0f - float_weight) *
-                                (float)(1u << AVP_BFCC_FILTERBANK_BITS) + 0.5f);
+                                    (float)(1u << AVP_BFCC_FILTERBANK_BITS) +
+                                0.5f);
 }
 
 static int16_t avp_bfcc_quantize_window(float value)
@@ -232,7 +233,8 @@ static avp_status_t avp_bfcc_build_filterbank(avp_bfcc_t *ctx,
                                     (int)index_alignment;
                 int aligned_width = frequency_start - aligned_start + actual_widths[i];
                 int padded_width = (((aligned_width - 1) /
-                                     AVP_BFCC_FILTERBANK_CHANNEL_BLOCK_SIZE) + 1) *
+                                     AVP_BFCC_FILTERBANK_CHANNEL_BLOCK_SIZE) +
+                                    1) *
                                    AVP_BFCC_FILTERBANK_CHANNEL_BLOCK_SIZE;
                 ctx->channel_frequency_starts[i] = (int16_t)aligned_start;
                 ctx->channel_weight_starts[i] = (int16_t)weight_index_start;
@@ -259,7 +261,8 @@ static avp_status_t avp_bfcc_build_filterbank(avp_bfcc_t *ctx,
             int frequency_offset = frequency - ctx->channel_frequency_starts[i];
             int weight_start = ctx->channel_weight_starts[i];
             float lower = i == 0u ? avp_bfcc_bark_from_hz(
-                (float)config->filterbank.lower_band_limit) : center_bark[i - 1u];
+                                        (float)config->filterbank.lower_band_limit) :
+                                    center_bark[i - 1u];
             int j;
             for (j = 0; j < count; ++j, ++frequency) {
                 float bark = avp_bfcc_bark_from_hz((float)frequency * hz_per_sbin);
@@ -651,9 +654,11 @@ uint32_t avp_bfcc_get_1s_frame_count(const avp_bfcc_config_t *config)
     }
 
     frame_length = (uint32_t)((float)config->sample_rate *
-                              (float)config->window.size_ms / 1000.0f + 0.5f);
+                                  (float)config->window.size_ms / 1000.0f +
+                              0.5f);
     frame_step = (uint32_t)((float)config->sample_rate *
-                            (float)config->window.step_size_ms / 1000.0f + 0.5f);
+                                (float)config->window.step_size_ms / 1000.0f +
+                            0.5f);
     if (frame_length == 0u || frame_step == 0u || frame_step > frame_length ||
         config->sample_rate < frame_length) {
         return 0u;
