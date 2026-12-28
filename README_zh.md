@@ -346,6 +346,18 @@ CherryAVP 是一个小而美，低内存，高性能的专为 MCU 设计的 Audi
 
 ## 如何使用
 
+### 使用 Web UI
+
+1. 登录 GitHub，打开 [GitHub Actions](https://github.com/cherry-embedded/CherryAVP/actions/workflows/build.yml)，选择一次成功的构建，在 **Artifacts** 中下载 `CherryAVP-Web`。
+2. 解压后，用浏览器直接打开 `CherryAVP.html`，点击右上角的 **中文** 切换语言。
+3. 解码页面会自动解码内置测试信号。要测试自己的音频，将文件拖入页面并点击 **解码**。
+
+Web UI 支持音频编解码、重采样、3A 处理和音频特征提取。所有处理均在浏览器本地完成，可离线使用。
+
+如需自行编译或部署，请参阅 [Web UI 构建说明](examples/web/README.md)。
+
+### 运行所有例程
+
 执行下面脚本，一键测试所有例程。
 
 ```

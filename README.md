@@ -1,4 +1,4 @@
-**English | [Simplified Chinese](README_zh.md)**
+**English | [简体中文](README_zh.md)**
 
 <h1 align="center" style="margin: 30px 0 30px; font-weight: bold;">CherryAVP</h1>
 <p align="center">
@@ -321,6 +321,18 @@ low-shelf, and high-shelf filters.
 - Support BFCC (split frame -> window -> FFT -> energy -> Bark filterbank -> log -> DCT)
 
 ## How to use
+
+### Use the Web UI
+
+1. Sign in to GitHub, open [GitHub Actions](https://github.com/cherry-embedded/CherryAVP/actions/workflows/build.yml), select a successful build, and download `CherryAVP-Web` from **Artifacts**.
+2. Extract the archive and open `CherryAVP.html` directly in your browser.
+3. The **Decoder** tab automatically decodes a built-in test signal. To use your own audio, drag a file onto the page and click **Decode**.
+
+The Web UI supports audio encoding and decoding, resampling, 3A processing, and audio feature extraction. All processing runs locally in your browser and works offline.
+
+To build or host the Web UI yourself, see the [Web UI build instructions](examples/web/README.md).
+
+### Run all examples
 
 Run with the following command to test all cases.
 
