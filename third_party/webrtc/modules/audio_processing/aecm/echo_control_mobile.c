@@ -79,7 +79,10 @@ static int WebRtcAecm_EstBufDelay(AecMobile* aecmInst, short msInSndCardBuf);
 static int WebRtcAecm_DelayComp(AecMobile* aecmInst);
 
 void* WebRtcAecm_Create() {
-    AecMobile* aecm = avp_malloc(sizeof(AecMobile));
+    AecMobile* aecm = avp_calloc(1, sizeof(AecMobile));
+    if (!aecm) {
+        return NULL;
+    }
 
     WebRtcSpl_Init();
 

@@ -139,6 +139,8 @@ typedef struct {
  * @brief Create an AFE instance and allocate all WebRTC algorithm handles.
  *
  * The current implementation supports 8 kHz, 16 kHz and 32 kHz mono input.
+ * With CONFIG_CHERRYAVP_AFE_3A_AEC_FIXED, enabling AEC requires 8 or 16 kHz.
+ * AECM maps conservative, moderate and aggressive to echo modes 0, 3 and 4.
  * The frame duration is fixed to @ref AVP_AFE_3A_FRAME_MS because the WebRTC
  * AEC/NS/AGC legacy APIs operate on 10 ms blocks.
  *
@@ -159,6 +161,8 @@ void avp_afe_3a_close(avp_afe_3a_t *handle);
 /**
  * @brief Change an AFE parameter at runtime.
  *
+ * AECM returns AVP_EUNSUPPORTED for advanced AEC configuration, drift
+ * compensation and echo status queries. Stream delay remains supported.
  * For enable/set commands, @p arg points to an int (or the matching config
  * struct). For get commands, @p arg points to an int that receives the value.
  *
@@ -196,7 +200,7 @@ avp_status_t avp_afe_3a_process(avp_afe_3a_t *handle,
  * @brief Return the latest NS prior speech probability.
  *
  * @param[in] handle  AFE instance handle.
- * @return Speech probability in [0, 1]; 0 if NS is disabled.
+ * @return Speech probability in [0, 1]; 0 if NS is disabled or NSX is selected.
  */
 float avp_afe_3a_get_ns_speech_probability(const avp_afe_3a_t *handle);
 
@@ -214,7 +218,7 @@ const float *avp_afe_3a_get_ns_noise_estimate(const avp_afe_3a_t *handle,
                                               size_t *num_freq);
 
 /**
- * @brief Return AEC performance metrics.
+ * @brief Return AEC performance metrics. AECM returns AVP_EUNSUPPORTED.
  *
  * AEC metrics collection must be enabled in @ref avp_afe_3a_config_t or via
  * @ref AVP_AFE_3A_CMD_SET_AEC_ADVANCED_CONFIG before calling this function.
@@ -229,7 +233,7 @@ avp_status_t avp_afe_3a_get_aec_metrics(avp_afe_3a_t *handle,
 /**
  * @brief Return AEC delay metrics.
  *
- * AEC delay logging must be enabled in @ref avp_afe_3a_config_t or via
+ * AECM returns AVP_EUNSUPPORTED. AEC delay logging must be enabled in @ref avp_afe_3a_config_t or via
  * @ref AVP_AFE_3A_CMD_SET_AEC_ADVANCED_CONFIG before calling this function.
  *
  * @param[in]  handle   AFE instance handle.

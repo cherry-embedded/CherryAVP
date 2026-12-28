@@ -44,7 +44,7 @@
 #endif
 #define WEBRTC_ARCH_32_BITS
 #define WEBRTC_ARCH_LITTLE_ENDIAN
-#elif defined(__pnacl__)
+#elif defined(__pnacl__) || defined(__wasm32__)
 #define WEBRTC_ARCH_32_BITS
 #define WEBRTC_ARCH_LITTLE_ENDIAN
 #elif __riscv_xlen == 32

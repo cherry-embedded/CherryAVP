@@ -1268,13 +1268,13 @@ static void ProcessBlock(AecCore* aec) {
                    (x_fft_ptr[PART_LEN1 + i] * x_fft_ptr[PART_LEN1 + i]);
     aec->xPow[i] =
         gPow[0] * aec->xPow[i] + gPow[1] * aec->num_partitions * far_spectrum;
-    // Calculate absolute spectra
-    abs_far_spectrum[i] = sqrtf(far_spectrum);
 
     near_spectrum = df[0][i] * df[0][i] + df[1][i] * df[1][i];
     aec->dPow[i] = gPow[0] * aec->dPow[i] + gPow[1] * near_spectrum;
-    // Calculate absolute spectra
-    abs_near_spectrum[i] = sqrtf(near_spectrum);
+    if (aec->delay_logging_enabled) {
+      abs_far_spectrum[i] = sqrtf(far_spectrum);
+      abs_near_spectrum[i] = sqrtf(near_spectrum);
+    }
   }
 
   // Estimate noise power. Wait until dPow is more stable.

@@ -72,7 +72,7 @@ static int run_demo(const char *near_path,
     uint32_t processed_samples = 0u;
     uint32_t free_memory;
     int last_vad = -1;
-    int last_echo = 0;
+    int last_echo = -1; /* AECM does not report echo status. */
     clock_t total_process_ticks = 0;
     avp_afe_3a_config_t config;
     int ret = 1;
@@ -263,5 +263,11 @@ int main(int argc, char **argv)
         return 1;
     }
 
+#if defined(CONFIG_CHERRYAVP_AFE_3A_AEC_FIXED)
+    if (sample_rate == 32000u) {
+        printf("AECM supports 8000 or 16000 Hz only\n");
+        return 1;
+    }
+#endif
     return run_demo(argv[1], argv[2], argv[3], sample_rate, frame_count);
 }

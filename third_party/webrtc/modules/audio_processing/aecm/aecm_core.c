@@ -208,7 +208,10 @@ StoreAdaptiveChannel WebRtcAecm_StoreAdaptiveChannel;
 ResetAdaptiveChannel WebRtcAecm_ResetAdaptiveChannel;
 
 AecmCore* WebRtcAecm_CreateCore() {
-    AecmCore* aecm = avp_malloc(sizeof(AecmCore));
+    AecmCore* aecm = avp_calloc(1, sizeof(AecmCore));
+    if (!aecm) {
+        return NULL;
+    }
 
     aecm->farFrameBuf = WebRtc_CreateBuffer(FRAME_LEN + PART_LEN,
                                             sizeof(int16_t));
