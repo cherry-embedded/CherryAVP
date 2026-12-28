@@ -215,17 +215,13 @@ int WebRtcNs_InitCore(NoiseSuppressionC* self, uint32_t fs) {
 
 // Estimate noise.
 static void NoiseEstimation(NoiseSuppressionC* self,
-                            float* magn,
+                            const float* log_magn,
                             float* noise) {
   size_t i, s, offset;
-  float lmagn[HALF_ANAL_BLOCKL], delta;
+  float delta;
 
   if (self->updates < END_STARTUP_LONG) {
     self->updates++;
-  }
-
-  for (i = 0; i < self->magnLen; i++) {
-    lmagn[i] = (float)log(magn[i]);
   }
 
   // Loop over simultaneous estimates.
@@ -242,7 +238,7 @@ static void NoiseEstimation(NoiseSuppressionC* self,
       }
 
       // Update log quantile estimate.
-      if (lmagn[i] > self->lquantile[offset + i]) {
+      if (log_magn[i] > self->lquantile[offset + i]) {
         self->lquantile[offset + i] +=
             QUANTILE * delta / (float)(self->counter[s] + 1);
       } else {
@@ -251,7 +247,7 @@ static void NoiseEstimation(NoiseSuppressionC* self,
       }
 
       // Update density estimate.
-      if (fabs(lmagn[i] - self->lquantile[offset + i]) < WIDTH) {
+      if (fabsf(log_magn[i] - self->lquantile[offset + i]) < WIDTH) {
         self->density[offset + i] =
             ((float)self->counter[s] * self->density[offset + i] +
              1.f / (2.f * WIDTH)) /
@@ -263,7 +259,7 @@ static void NoiseEstimation(NoiseSuppressionC* self,
       self->counter[s] = 0;
       if (self->updates >= END_STARTUP_LONG) {
         for (i = 0; i < self->magnLen; i++) {
-          self->quantile[i] = (float)exp(self->lquantile[offset + i]);
+          self->quantile[i] = expf(self->lquantile[offset + i]);
         }
       }
     }
@@ -275,7 +271,7 @@ static void NoiseEstimation(NoiseSuppressionC* self,
   if (self->updates < END_STARTUP_LONG) {
     // Use the last "s" to get noise during startup that differ from zero.
     for (i = 0; i < self->magnLen; i++) {
-      self->quantile[i] = (float)exp(self->lquantile[offset + i]);
+      self->quantile[i] = expf(self->lquantile[offset + i]);
     }
   }
 
@@ -434,7 +430,7 @@ static void FeatureParameterExtraction(NoiseSuppressionC* self, int flag) {
     // For spectrum flatness feature.
     useFeatureSpecFlat = 1;
     // Merge the two peaks if they are close.
-    if ((fabs(posPeak2SpecFlat - posPeak1SpecFlat) <
+    if ((fabsf(posPeak2SpecFlat - posPeak1SpecFlat) <
          self->featureExtractionParams.limitPeakSpacingSpecFlat) &&
         (weightPeak2SpecFlat >
          self->featureExtractionParams.limitPeakWeightsSpecFlat *
@@ -466,7 +462,7 @@ static void FeatureParameterExtraction(NoiseSuppressionC* self, int flag) {
     // For template feature.
     useFeatureSpecDiff = 1;
     // Merge the two peaks if they are close.
-    if ((fabs(posPeak2SpecDiff - posPeak1SpecDiff) <
+    if ((fabsf(posPeak2SpecDiff - posPeak1SpecDiff) <
          self->featureExtractionParams.limitPeakSpacingSpecDiff) &&
         (weightPeak2SpecDiff >
          self->featureExtractionParams.limitPeakWeightsSpecDiff *
@@ -521,7 +517,8 @@ static void FeatureParameterExtraction(NoiseSuppressionC* self, int flag) {
 // |magnIn| is the magnitude spectrum.
 // Spectral flatness is returned in self->featureData[0].
 static void ComputeSpectralFlatness(NoiseSuppressionC* self,
-                                    const float* magnIn) {
+                                    const float* magnIn,
+                                    const float* log_magn) {
   size_t i;
   size_t shiftLP = 1;  // Option to remove first bin(s) from spectral measures.
   float avgSpectralFlatnessNum, avgSpectralFlatnessDen, spectralTmp;
@@ -537,7 +534,7 @@ static void ComputeSpectralFlatness(NoiseSuppressionC* self,
   // case.
   for (i = shiftLP; i < self->magnLen; i++) {
     if (magnIn[i] > 0.0) {
-      avgSpectralFlatnessNum += (float)log(magnIn[i]);
+      avgSpectralFlatnessNum += log_magn[i];
     } else {
       self->featureData[0] -= SPECT_FL_TAVG * self->featureData[0];
       return;
@@ -548,7 +545,7 @@ static void ComputeSpectralFlatness(NoiseSuppressionC* self,
   avgSpectralFlatnessNum = avgSpectralFlatnessNum / self->magnLen;
 
   // Ratio and inverse log: check for case of log(0).
-  spectralTmp = (float)exp(avgSpectralFlatnessNum) / avgSpectralFlatnessDen;
+  spectralTmp = expf(avgSpectralFlatnessNum) / avgSpectralFlatnessDen;
 
   // Time-avg update of spectral flatness feature.
   self->featureData[0] += SPECT_FL_TAVG * (spectralTmp - self->featureData[0]);
@@ -679,7 +676,7 @@ static void SpeechNoiseProb(NoiseSuppressionC* self,
     tmpFloat2 = 2.f * snrLocPrior[i] / (tmpFloat1 + 0.0001f);
     besselTmp = (snrLocPost[i] + 1.f) * tmpFloat2;
     self->logLrtTimeAvg[i] +=
-        LRT_TAVG * (besselTmp - (float)log(tmpFloat1) - self->logLrtTimeAvg[i]);
+        LRT_TAVG * (besselTmp - logf(tmpFloat1) - self->logLrtTimeAvg[i]);
     logLrtTimeAvgKsum += self->logLrtTimeAvg[i];
   }
   logLrtTimeAvgKsum = (float)logLrtTimeAvgKsum / (self->magnLen);
@@ -743,7 +740,7 @@ static void SpeechNoiseProb(NoiseSuppressionC* self,
   // Final speech probability: combine prior model with LR factor:.
   gainPrior = (1.f - self->priorSpeechProb) / (self->priorSpeechProb + 0.0001f);
   for (i = 0; i < self->magnLen; i++) {
-    invLrt = (float)exp(-self->logLrtTimeAvg[i]);
+    invLrt = expf(-self->logLrtTimeAvg[i]);
     invLrt = (float)gainPrior * invLrt;
     probSpeechFinal[i] = 1.f / (1.f + invLrt);
   }
@@ -752,12 +749,14 @@ static void SpeechNoiseProb(NoiseSuppressionC* self,
 // Update the noise features.
 // Inputs:
 //   * |magn| is the signal magnitude spectrum estimate.
+//   * |log_magn| contains the logarithms of |magn|.
 //   * |updateParsFlag| is an update flag for parameters.
 static void FeatureUpdate(NoiseSuppressionC* self,
                           const float* magn,
+                          const float* log_magn,
                           int updateParsFlag) {
   // Compute spectral flatness on input spectrum.
-  ComputeSpectralFlatness(self, magn);
+  ComputeSpectralFlatness(self, magn, log_magn);
   // Compute difference of input spectrum with learned/estimated noise spectrum.
   ComputeSpectralDifference(self, magn);
   // Compute histograms for parameter decisions (thresholds and weights for
@@ -1051,6 +1050,7 @@ void WebRtcNs_AnalyzeCore(NoiseSuppressionC* self, const float* speechFrame) {
   float tmpFloat1, tmpFloat2, tmpFloat3;
   float winData[ANAL_BLOCKL_MAX];
   float magn[HALF_ANAL_BLOCKL], noise[HALF_ANAL_BLOCKL];
+  float log_magn[HALF_ANAL_BLOCKL];
   float snrLocPost[HALF_ANAL_BLOCKL], snrLocPrior[HALF_ANAL_BLOCKL];
   float real[ANAL_BLOCKL_MAX], imag[HALF_ANAL_BLOCKL];
   // Variables during startup.
@@ -1089,12 +1089,13 @@ void WebRtcNs_AnalyzeCore(NoiseSuppressionC* self, const float* speechFrame) {
   for (i = 0; i < self->magnLen; i++) {
     signalEnergy += real[i] * real[i] + imag[i] * imag[i];
     sumMagn += magn[i];
+    log_magn[i] = logf(magn[i]);
     if (self->blockInd < END_STARTUP_SHORT) {
       if (i >= kStartBand) {
         tmpFloat2 = logf((float)i);
         sum_log_i += tmpFloat2;
         sum_log_i_square += tmpFloat2 * tmpFloat2;
-        tmpFloat1 = logf(magn[i]);
+        tmpFloat1 = log_magn[i];
         sum_log_magn += tmpFloat1;
         sum_log_i_log_magn += tmpFloat2 * tmpFloat1;
       }
@@ -1105,7 +1106,7 @@ void WebRtcNs_AnalyzeCore(NoiseSuppressionC* self, const float* speechFrame) {
   self->sumMagn = sumMagn;
 
   // Quantile noise estimate.
-  NoiseEstimation(self, magn, noise);
+  NoiseEstimation(self, log_magn, noise);
   // Compute simplified noise model during startup.
   if (self->blockInd < END_STARTUP_SHORT) {
     // Estimate White noise.
@@ -1172,7 +1173,7 @@ void WebRtcNs_AnalyzeCore(NoiseSuppressionC* self, const float* speechFrame) {
   // Post and prior SNR needed for SpeechNoiseProb.
   ComputeSnr(self, magn, noise, snrLocPrior, snrLocPost);
 
-  FeatureUpdate(self, magn, updateParsFlag);
+  FeatureUpdate(self, magn, log_magn, updateParsFlag);
   SpeechNoiseProb(self, self->speechProb, snrLocPrior, snrLocPost);
   UpdateNoiseEstimate(self, magn, snrLocPrior, snrLocPost, noise);
 
@@ -1319,7 +1320,7 @@ void WebRtcNs_ProcessCore(NoiseSuppressionC* self,
     factor2 = 1.f;
 
     energy2 = Energy(winData, self->anaLen);
-    gain = (float)sqrt(energy2 / (energy1 + 1.f));
+    gain = sqrtf(energy2 / (energy1 + 1.f));
 
     // Scaling for new version.
     if (gain > B_LIM) {

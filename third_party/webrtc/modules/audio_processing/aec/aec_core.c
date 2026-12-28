@@ -155,21 +155,50 @@ static void FilterFar(int num_partitions,
                       float x_fft_buf[2][kExtendedNumPartitions * PART_LEN1],
                       float h_fft_buf[2][kExtendedNumPartitions * PART_LEN1],
                       float y_fft[2][PART_LEN1]) {
-  int i;
-  for (i = 0; i < num_partitions; i++) {
-    int j;
-    int xPos = (i + x_fft_buf_block_pos) * PART_LEN1;
-    int pos = i * PART_LEN1;
-    // Check for wrap
-    if (i + x_fft_buf_block_pos >= num_partitions) {
-      xPos -= num_partitions * (PART_LEN1);
-    }
+  int partition = 0;
+  for (; partition + 1 < num_partitions; partition += 2) {
+    const int x_partition = x_fft_buf_block_pos + partition;
+    // Subtract at most once. When the extended filter is disabled, the
+    // previous ring position can temporarily exceed the new partition count.
+    const int x_pos = (x_partition < num_partitions
+                           ? x_partition
+                           : x_partition - num_partitions) * PART_LEN1;
+    const int next_x_pos =
+        x_partition + 1 == num_partitions ? 0 : x_pos + PART_LEN1;
+    const int h_pos = partition * PART_LEN1;
+    const int next_h_pos = h_pos + PART_LEN1;
 
-    for (j = 0; j < PART_LEN1; j++) {
-      y_fft[0][j] += MulRe(x_fft_buf[0][xPos + j], x_fft_buf[1][xPos + j],
-                           h_fft_buf[0][pos + j], h_fft_buf[1][pos + j]);
-      y_fft[1][j] += MulIm(x_fft_buf[0][xPos + j], x_fft_buf[1][xPos + j],
-                           h_fft_buf[0][pos + j], h_fft_buf[1][pos + j]);
+    // Keep the two partial sums in registers and preserve partition order.
+    for (int j = 0; j < PART_LEN1; ++j) {
+      const float x_re = x_fft_buf[0][x_pos + j];
+      const float x_im = x_fft_buf[1][x_pos + j];
+      const float h_re = h_fft_buf[0][h_pos + j];
+      const float h_im = h_fft_buf[1][h_pos + j];
+      const float re = y_fft[0][j] + MulRe(x_re, x_im, h_re, h_im);
+      const float im = y_fft[1][j] + MulIm(x_re, x_im, h_re, h_im);
+      const float next_x_re = x_fft_buf[0][next_x_pos + j];
+      const float next_x_im = x_fft_buf[1][next_x_pos + j];
+      const float next_h_re = h_fft_buf[0][next_h_pos + j];
+      const float next_h_im = h_fft_buf[1][next_h_pos + j];
+      y_fft[0][j] = re + MulRe(next_x_re, next_x_im, next_h_re, next_h_im);
+      y_fft[1][j] = im + MulIm(next_x_re, next_x_im, next_h_re, next_h_im);
+    }
+  }
+
+  if (partition < num_partitions) {
+    int x_partition = x_fft_buf_block_pos + partition;
+    if (x_partition >= num_partitions) {
+      x_partition -= num_partitions;
+    }
+    const int x_pos = x_partition * PART_LEN1;
+    const int h_pos = partition * PART_LEN1;
+    for (int j = 0; j < PART_LEN1; ++j) {
+      const float x_re = x_fft_buf[0][x_pos + j];
+      const float x_im = x_fft_buf[1][x_pos + j];
+      const float h_re = h_fft_buf[0][h_pos + j];
+      const float h_im = h_fft_buf[1][h_pos + j];
+      y_fft[0][j] += MulRe(x_re, x_im, h_re, h_im);
+      y_fft[1][j] += MulIm(x_re, x_im, h_re, h_im);
     }
   }
 }
@@ -184,21 +213,20 @@ static void ScaleErrorSignal(int extended_filter_enabled,
                                     ? kExtendedErrorThreshold
                                     : normal_error_threshold;
   int i;
-  float abs_ef;
-  for (i = 0; i < (PART_LEN1); i++) {
-    ef[0][i] /= (x_pow[i] + 1e-10f);
-    ef[1][i] /= (x_pow[i] + 1e-10f);
-    abs_ef = sqrtf(ef[0][i] * ef[0][i] + ef[1][i] * ef[1][i]);
+  for (i = 0; i < PART_LEN1; i++) {
+    const float power = x_pow[i] + 1e-10f;
+    float re = ef[0][i] / power;
+    float im = ef[1][i] / power;
+    const float magnitude = sqrtf(re * re + im * im);
 
-    if (abs_ef > error_threshold) {
-      abs_ef = error_threshold / (abs_ef + 1e-10f);
-      ef[0][i] *= abs_ef;
-      ef[1][i] *= abs_ef;
+    if (magnitude > error_threshold) {
+      const float scale = error_threshold / (magnitude + 1e-10f);
+      re *= scale;
+      im *= scale;
     }
 
-    // Stepsize factor
-    ef[0][i] *= mu;
-    ef[1][i] *= mu;
+    ef[0][i] = re * mu;
+    ef[1][i] = im * mu;
   }
 }
 
@@ -971,7 +999,6 @@ static void EchoSuppression(AecCore* aec,
   float hNl[PART_LEN1];
   float hNlPref[kPrefBandSize];
   float hNlFb = 0, hNlFbLow = 0;
-  const float prefBandQuant = 0.75f, prefBandQuantLow = 0.5f;
   const int prefBandSize = kPrefBandSize / aec->mult;
   const int minPrefBand = 4 / aec->mult;
   // Power estimate smoothing coefficients.
@@ -1006,8 +1033,12 @@ static void EchoSuppression(AecCore* aec,
   Fft(fft, xfw);
   xfw_ptr = &xfw[0][0];
 
-  // Buffer far.
-  memcpy(aec->xfwBuf, xfw_ptr, sizeof(float) * 2 * PART_LEN1);
+  // Keep the windowed far-end spectra in a ring. The full history is
+  // available even if the extended filter is enabled while processing.
+  if (--aec->xfwBufBlockPos < 0) {
+    aec->xfwBufBlockPos = kExtendedNumPartitions - 1;
+  }
+  memcpy(aec->xfwBuf + aec->xfwBufBlockPos * PART_LEN1, xfw_ptr, sizeof(xfw));
 
   aec->delayEstCtr++;
   if (aec->delayEstCtr == delayEstInterval) {
@@ -1015,9 +1046,14 @@ static void EchoSuppression(AecCore* aec,
     aec->delayIdx = WebRtcAec_PartitionDelay(aec);
   }
 
-  // Use delayed far.
-  memcpy(xfw, aec->xfwBuf + aec->delayIdx * PART_LEN1,
-         sizeof(xfw[0][0]) * 2 * PART_LEN1);
+  // Delay zero selects the spectrum already in xfw.
+  if (aec->delayIdx != 0) {
+    int delayed_pos = aec->xfwBufBlockPos + aec->delayIdx;
+    if (delayed_pos >= kExtendedNumPartitions) {
+      delayed_pos -= kExtendedNumPartitions;
+    }
+    memcpy(xfw, aec->xfwBuf + delayed_pos * PART_LEN1, sizeof(xfw));
+  }
 
   WebRtcAec_SubbandCoherence(aec, efw, dfw, xfw, fft, cohde, cohxd,
                              &aec->extreme_filter_divergence);
@@ -1082,8 +1118,8 @@ static void EchoSuppression(AecCore* aec,
       // TODO: Using quicksort now, but a selection algorithm may be preferred.
       memcpy(hNlPref, &hNl[minPrefBand], sizeof(float) * prefBandSize);
       qsort(hNlPref, prefBandSize, sizeof(float), CmpFloat);
-      hNlFb = hNlPref[(int)floor(prefBandQuant * (prefBandSize - 1))];
-      hNlFbLow = hNlPref[(int)floor(prefBandQuantLow * (prefBandSize - 1))];
+      hNlFb = hNlPref[3 * (prefBandSize - 1) / 4];
+      hNlFbLow = hNlPref[(prefBandSize - 1) / 2];
     }
   }
 
@@ -1106,7 +1142,7 @@ static void EchoSuppression(AecCore* aec,
     aec->hNlMinCtr = 0;
     aec->overDrive =
         WEBRTC_SPL_MAX(kTargetSupp[aec->nlp_mode] /
-                           ((float)log(aec->hNlFbMin + 1e-10f) + 1e-10f),
+                           (logf(aec->hNlFbMin + 1e-10f) + 1e-10f),
                        min_overdrive[aec->nlp_mode]);
   }
 
@@ -1185,9 +1221,6 @@ static void EchoSuppression(AecCore* aec,
   for (j = 0; j < aec->num_bands - 1; ++j) {
     memcpy(aec->dBufH[j], aec->dBufH[j] + PART_LEN, sizeof(float) * PART_LEN);
   }
-
-  memmove(aec->xfwBuf + PART_LEN1, aec->xfwBuf,
-          sizeof(aec->xfwBuf) - sizeof(complex_t) * PART_LEN1);
 }
 
 static void ProcessBlock(AecCore* aec) {
@@ -1625,6 +1658,7 @@ int WebRtcAec_InitAec(AecCore* aec, int sampFreq) {
   memset(aec->wfBuf, 0, sizeof(complex_t) * kExtendedNumPartitions * PART_LEN1);
   memset(aec->sde, 0, sizeof(complex_t) * PART_LEN1);
   memset(aec->sxd, 0, sizeof(complex_t) * PART_LEN1);
+  aec->xfwBufBlockPos = 0;
   memset(aec->xfwBuf, 0,
          sizeof(complex_t) * kExtendedNumPartitions * PART_LEN1);
   memset(aec->se, 0, sizeof(float) * PART_LEN1);
