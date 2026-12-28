@@ -4,82 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 #include "avp_swr.h"
-
-#define AVP_SWR_Q15_SHIFT 15u
-#define AVP_SWR_Q15_ONE   32767
-
-typedef struct {
-    uint32_t src_sample_rate;
-    uint32_t dst_sample_rate;
-    uint32_t num_rate;
-    uint32_t den_rate;
-    uint16_t filt_len;
-    uint16_t oversample;
-    const int16_t *sinc_table;
-} avp_swr_sinc_table_t;
-
-/*
- * avp_swr_sinc_tables stores precomputed rate-pair-specific FIR kernels.
- * The numbers are generated offline by sampling a Hann-windowed sinc and
- * quantizing the result to Q15 int16_t.
- *
- * Reference generator:
- *
- * static double avp_swr_table_cutoff(uint32_t src_rate, uint32_t dst_rate)
- * {
- *     if (dst_rate >= src_rate) {
- *         return 0.88;
- *     }
- *     return 0.85 * (double)dst_rate / (double)src_rate;
- * }
- *
- * static int16_t avp_swr_make_sinc_q15(uint32_t i,
- *                                      uint16_t filt_len,
- *                                      uint16_t oversample,
- *                                      double cutoff)
- * {
- *     double x = (double)i / (double)oversample - (double)filt_len / 2.0;
- *     double win = 0.5 * (1.0 + cos(M_PI * fabs(2.0 * x / (double)filt_len)));
- *     double sinc;
- *     double q15;
- *
- *     if (fabs(x) < 1e-12) {
- *         sinc = cutoff;
- *     } else {
- *         sinc = cutoff * sin(M_PI * cutoff * x) / (M_PI * cutoff * x);
- *     }
- *
- *     q15 = sinc * win * 32768.0;
- *     if (q15 > 32767.0) {
- *         q15 = 32767.0;
- *     } else if (q15 < -32768.0) {
- *         q15 = -32768.0;
- *     }
- *     return (int16_t)lrint(q15);
- * }
- *
- * static void avp_swr_make_sinc_table(int16_t *dst,
- *                                     uint16_t filt_len,
- *                                     uint16_t oversample,
- *                                     double cutoff)
- * {
- *     uint32_t i;
- *
- *     dst[0] = dst[1] = dst[2] = dst[3] = 0;
- *     for (i = 0; i < (uint32_t)filt_len * oversample; i++) {
- *         dst[4 + i] = avp_swr_make_sinc_q15(i, filt_len, oversample, cutoff);
- *     }
- *     dst[4 + (uint32_t)filt_len * oversample + 0] = 0;
- *     dst[4 + (uint32_t)filt_len * oversample + 1] = 0;
- *     dst[4 + (uint32_t)filt_len * oversample + 2] = 0;
- *     dst[4 + (uint32_t)filt_len * oversample + 3] = 0;
- * }
- *
- * Layout note:
- *   [0..3] and the last four entries are guard zeros.
- *   Runtime code uses cubic interpolation on four adjacent entries.
- */
-#include "avp_swr_sinc_tables.inc"
+#include <speex/speex_resampler.h>
 
 static inline int avp_swr_check_sample_params(uint8_t channels, uint16_t bits_per_sample)
 {
@@ -285,79 +210,6 @@ static inline void avp_swr_write_planar_sample(avp_sw_sample_t data[],
                                                           ch,
                                                           bits_per_sample);
     avp_swr_write_sample(sample_ptr, bits_per_sample, sample);
-}
-
-static inline int32_t avp_swr_clip_q31_i64(int64_t sample)
-{
-    if (sample > INT32_MAX) {
-        return INT32_MAX;
-    }
-    if (sample < INT32_MIN) {
-        return INT32_MIN;
-    }
-    return (int32_t)sample;
-}
-
-static const avp_swr_sinc_table_t *avp_swr_find_sinc_table(uint32_t src_sample_rate,
-                                                           uint32_t dst_sample_rate)
-{
-    uint32_t i;
-
-    for (i = 0u; i < (uint32_t)(sizeof(avp_swr_sinc_tables) / sizeof(avp_swr_sinc_tables[0])); i++) {
-        if (avp_swr_sinc_tables[i].src_sample_rate == src_sample_rate &&
-            avp_swr_sinc_tables[i].dst_sample_rate == dst_sample_rate) {
-            return &avp_swr_sinc_tables[i];
-        }
-    }
-
-    return NULL;
-}
-
-static inline void avp_swr_cubic_coef_q15(uint32_t frac_num,
-                                          uint32_t frac_den,
-                                          int16_t interp[4])
-{
-    int32_t x;
-    int32_t x2;
-    int32_t x3;
-    int32_t c0;
-    int32_t c1;
-    int32_t c3;
-    int32_t c2;
-
-    if (frac_den == 0u) {
-        frac_den = 1u;
-    }
-
-    x = (int32_t)(((uint64_t)frac_num << AVP_SWR_Q15_SHIFT) / frac_den);
-    if (x > AVP_SWR_Q15_ONE) {
-        x = AVP_SWR_Q15_ONE;
-    }
-
-    x2 = (int32_t)(((int64_t)x * x + (1 << (AVP_SWR_Q15_SHIFT - 1))) >> AVP_SWR_Q15_SHIFT);
-    x3 = (int32_t)(((int64_t)x2 * x + (1 << (AVP_SWR_Q15_SHIFT - 1))) >> AVP_SWR_Q15_SHIFT);
-
-    c0 = (int32_t)(((-5461LL * x + 5461LL * x3) + (1 << (AVP_SWR_Q15_SHIFT - 1))) >> AVP_SWR_Q15_SHIFT);
-    c1 = x + ((x2 - x3) >> 1);
-    c3 = (int32_t)(((-10923LL * x + 16384LL * x2 - 5461LL * x3) + (1 << (AVP_SWR_Q15_SHIFT - 1))) >> AVP_SWR_Q15_SHIFT);
-    c2 = AVP_SWR_Q15_ONE - c0 - c1 - c3;
-
-    interp[0] = (int16_t)c0;
-    interp[1] = (int16_t)c1;
-    interp[2] = (int16_t)c2;
-    interp[3] = (int16_t)c3;
-}
-
-static inline int32_t avp_swr_sinc_coef_q15(const int16_t *sinc,
-                                            int16_t interp[4])
-{
-    int64_t coef;
-
-    coef = (int64_t)sinc[0] * interp[0] +
-           (int64_t)sinc[1] * interp[1] +
-           (int64_t)sinc[2] * interp[2] +
-           (int64_t)sinc[3] * interp[3];
-    return (int32_t)((coef + (1 << (AVP_SWR_Q15_SHIFT - 1))) >> AVP_SWR_Q15_SHIFT);
 }
 
 static int32_t avp_swr_read_mixed_interleaved_channel(avp_sw_sample_t in,
@@ -573,193 +425,271 @@ avp_status_t avp_channel_convert_planar(uint8_t src_channels,
     return AVP_OK;
 }
 
-static int32_t avp_swr_resample_interleaved_sample(const avp_swr_sinc_table_t *table,
-                                                   avp_sw_sample_t in,
-                                                   uint32_t in_samples,
-                                                   uint8_t ch,
-                                                   uint8_t channels,
-                                                   uint16_t bits_per_sample,
-                                                   uint32_t last_sample,
-                                                   uint32_t samp_frac_num)
+/* Reuse one mono filter across channels. Keep scratch space independent of
+ * the buffer length, channel count and PCM alignment. */
+static avp_status_t avp_swr_resample_channel(SpeexResamplerState *state,
+                                             const uint8_t *in, uint32_t in_samples,
+                                             uint8_t *out, uint32_t out_samples,
+                                             uint16_t bits, size_t stride)
 {
-    int64_t sample_sum = 0;
-    int64_t weight_sum = 0;
-    uint64_t frac_scaled;
-    uint32_t offset;
-    uint32_t frac_num;
-    int32_t filt_offset;
-    uint16_t tap;
-    int16_t interp[4];
+    enum { BLOCK = 128 };
+    int16_t input[BLOCK], output[BLOCK];
+    uint32_t latency = speex_resampler_get_input_latency(state);
+    uint32_t offset = 0, available = 0;
 
-    frac_scaled = (uint64_t)samp_frac_num * table->oversample;
-    offset = (uint32_t)(frac_scaled / table->den_rate);
-    frac_num = (uint32_t)(frac_scaled % table->den_rate);
-    filt_offset = (int32_t)table->filt_len / 2 - 1;
-    avp_swr_cubic_coef_q15(frac_num, table->den_rate, interp);
+    speex_resampler_skip_zeros(state);
+    while (out_samples) {
+        spx_uint32_t consumed;
+        spx_uint32_t produced = out_samples < BLOCK ? out_samples : BLOCK;
+        int err;
 
-    for (tap = 0u; tap < table->filt_len; tap++) {
-        int32_t idx = (int32_t)last_sample + (int32_t)tap - filt_offset;
-        const int16_t *sinc;
-        int32_t coef;
-
-        if (idx < 0 || idx >= (int32_t)in_samples) {
-            continue;
+        if (!available && in_samples) {
+            available = in_samples < BLOCK ? in_samples : BLOCK;
+            for (uint32_t i = 0; i < available; i++) {
+                input[i] = (int16_t)(avp_swr_read_sample(in + i * stride, bits) / 65536);
+            }
+            in_samples -= available;
+            if (in_samples) {
+                in += available * stride;
+            }
+            offset = 0;
         }
 
-        sinc = table->sinc_table + 4u + ((uint32_t)tap + 1u) * table->oversample - offset - 2u;
-        coef = avp_swr_sinc_coef_q15(sinc, interp);
-        sample_sum += (int64_t)avp_swr_read_interleaved_sample(in,
-                                                               (uint32_t)idx,
-                                                               ch,
-                                                               channels,
-                                                               bits_per_sample) *
-                      coef;
-        weight_sum += coef;
-    }
-
-    if (weight_sum == 0) {
-        if (last_sample >= in_samples) {
-            last_sample = in_samples - 1u;
+        /* Feed zeros only after the last real sample to drain the filter. */
+        consumed = available ? available : latency;
+        err = speex_resampler_process_int(state, 0, available ? input + offset : NULL,
+                                          &consumed, output, &produced);
+        if (err != RESAMPLER_ERR_SUCCESS || (!consumed && !produced)) {
+            return AVP_IO;
         }
-        return avp_swr_read_interleaved_sample(in,
-                                               last_sample,
-                                               ch,
-                                               channels,
-                                               bits_per_sample);
+        if (available) {
+            offset += consumed;
+            available -= consumed;
+        } else {
+            latency -= consumed;
+        }
+        for (uint32_t i = 0; i < produced; i++) {
+            avp_swr_write_sample(out + i * stride, bits, (int32_t)output[i] * 65536);
+        }
+        out_samples -= produced;
+        if (out_samples) {
+            out += produced * stride;
+        }
     }
-
-    return avp_swr_clip_q31_i64(sample_sum / weight_sum);
+    return AVP_OK;
 }
 
-static int32_t avp_swr_resample_planar_sample(const avp_swr_sinc_table_t *table,
-                                              avp_sw_sample_t in[],
-                                              uint32_t in_samples,
-                                              uint8_t ch,
-                                              uint16_t bits_per_sample,
-                                              uint32_t last_sample,
-                                              uint32_t samp_frac_num)
+static avp_status_t avp_swr_convert_rate(uint32_t src_rate, uint32_t dst_rate,
+                                         uint8_t channels, uint16_t bits,
+                                         avp_sw_sample_t in[], uint32_t in_samples,
+                                         avp_sw_sample_t out[], uint32_t *out_samples,
+                                         avp_sample_layout_t layout)
 {
-    int64_t sample_sum = 0;
-    int64_t weight_sum = 0;
-    uint64_t frac_scaled;
-    uint32_t offset;
-    uint32_t frac_num;
-    int32_t filt_offset;
-    uint16_t tap;
-    int16_t interp[4];
+    const int planar = layout == AVP_SAMPLE_LAYOUT_PLANAR;
+    uint8_t planes = planar ? channels : 1;
+    uint8_t bytes = avp_swr_get_sample_bytes(bits);
+    size_t stride = planar ? bytes : bytes * channels;
+    SpeexResamplerState *state;
+    avp_status_t status = AVP_OK;
+    uint32_t count;
+    int err;
 
-    frac_scaled = (uint64_t)samp_frac_num * table->oversample;
-    offset = (uint32_t)(frac_scaled / table->den_rate);
-    frac_num = (uint32_t)(frac_scaled % table->den_rate);
-    filt_offset = (int32_t)table->filt_len / 2 - 1;
-    avp_swr_cubic_coef_q15(frac_num, table->den_rate, interp);
-
-    for (tap = 0u; tap < table->filt_len; tap++) {
-        int32_t idx = (int32_t)last_sample + (int32_t)tap - filt_offset;
-        const int16_t *sinc;
-        int32_t coef;
-
-        if (idx < 0 || idx >= (int32_t)in_samples) {
-            continue;
+    if (!src_rate || !dst_rate || !channels || !bytes || !in_samples || !out_samples ||
+        !avp_swr_check_planar_buffer(in, planes) || !avp_swr_check_planar_buffer(out, planes)) {
+        return AVP_EINVAL;
+    }
+    if ((uint64_t)in_samples * dst_rate > (uint64_t)UINT32_MAX * src_rate) {
+        return AVP_ERANGE;
+    }
+    count = avp_swr_get_out_samples(src_rate, dst_rate, in_samples);
+    if (in_samples > SIZE_MAX / stride || count > SIZE_MAX / stride) {
+        return AVP_ERANGE;
+    }
+    if (src_rate == dst_rate) {
+        for (uint8_t p = 0; p < planes; p++) {
+            memmove(out[p], in[p], in_samples * stride);
         }
-
-        sinc = table->sinc_table + 4u + ((uint32_t)tap + 1u) * table->oversample - offset - 2u;
-        coef = avp_swr_sinc_coef_q15(sinc, interp);
-        sample_sum += (int64_t)avp_swr_read_planar_sample(in,
-                                                          (uint32_t)idx,
-                                                          ch,
-                                                          bits_per_sample) *
-                      coef;
-        weight_sum += coef;
+        *out_samples = in_samples;
+        return AVP_OK;
     }
 
-    if (weight_sum == 0) {
-        if (last_sample >= in_samples) {
-            last_sample = in_samples - 1u;
-        }
-        return avp_swr_read_planar_sample(in,
-                                          last_sample,
-                                          ch,
-                                          bits_per_sample);
+    state = speex_resampler_init(1, src_rate, dst_rate, SPEEX_RESAMPLER_QUALITY_DEFAULT, &err);
+    if (!state) {
+        return err == RESAMPLER_ERR_ALLOC_FAILED ? AVP_ENOMEM : AVP_EUNSUPPORTED;
     }
+    for (uint8_t ch = 0; ch < channels; ch++) {
+        uint8_t plane = planar ? ch : 0;
+        size_t offset = planar ? 0 : ch * bytes;
 
-    return avp_swr_clip_q31_i64(sample_sum / weight_sum);
+        if (ch) {
+            speex_resampler_reset_mem(state);
+        }
+        status = avp_swr_resample_channel(state, (const uint8_t *)in[plane] + offset,
+                                          in_samples, (uint8_t *)out[plane] + offset,
+                                          count, bits, stride);
+        if (status != AVP_OK) {
+            break;
+        }
+    }
+    speex_resampler_destroy(state);
+    if (status == AVP_OK) {
+        *out_samples = count;
+    }
+    return status;
 }
 
-avp_status_t avp_sample_rate_convert_interleaved(uint32_t src_sample_rate,
-                                                 uint32_t dst_sample_rate,
-                                                 uint8_t channels,
-                                                 uint16_t bits_per_sample,
+struct avp_swr {
+    SpeexResamplerState *state;
+    uint32_t src_rate;
+    uint32_t dst_rate;
+    uint32_t skip;
+    uint32_t phase;
+    uint16_t bits;
+    uint8_t channels;
+    bool drained;
+};
+
+avp_status_t avp_swr_open(avp_swr_handle_t *handle,
+                          uint32_t src_sample_rate,
+                          uint32_t dst_sample_rate,
+                          uint8_t channels,
+                          uint16_t bits_per_sample,
+                          uint8_t quality)
+{
+    avp_swr_handle_t swr;
+    int err;
+
+    if (!handle) {
+        return AVP_EINVAL;
+    }
+    *handle = NULL;
+    if (!src_sample_rate || !dst_sample_rate || quality > 10u ||
+        !avp_swr_check_sample_params(channels, bits_per_sample)) {
+        return AVP_EINVAL;
+    }
+    swr = avp_calloc(1, sizeof(*swr));
+    if (!swr) {
+        return AVP_ENOMEM;
+    }
+    swr->src_rate = src_sample_rate;
+    swr->dst_rate = dst_sample_rate;
+    swr->channels = channels;
+    swr->bits = bits_per_sample;
+    swr->phase = src_sample_rate - 1u;
+    if (src_sample_rate != dst_sample_rate) {
+        swr->state = speex_resampler_init(channels, src_sample_rate, dst_sample_rate, quality, &err);
+        if (!swr->state) {
+            avp_free(swr);
+            return err == RESAMPLER_ERR_ALLOC_FAILED ? AVP_ENOMEM : AVP_EUNSUPPORTED;
+        }
+        speex_resampler_skip_zeros(swr->state);
+        swr->skip = speex_resampler_get_input_latency(swr->state);
+    }
+    *handle = swr;
+    return AVP_OK;
+}
+
+void avp_swr_close(avp_swr_handle_t handle)
+{
+    if (handle) {
+        if (handle->state) {
+            speex_resampler_destroy(handle->state);
+        }
+        avp_free(handle);
+    }
+}
+
+/* Convert unaligned or non-PCM16 data in bounded, whole-frame chunks. */
+static avp_status_t avp_swr_process_pcm(avp_swr_handle_t swr, const uint8_t *in,
+                                        uint32_t frames, uint8_t *out, uint32_t remaining)
+{
+    enum { SAMPLES = 256 };
+    int16_t input[SAMPLES], output[SAMPLES];
+    uint32_t block = SAMPLES / swr->channels;
+    size_t bytes = avp_swr_get_sample_bytes(swr->bits);
+
+    while (frames) {
+        spx_uint32_t consumed = frames < block ? frames : block;
+        spx_uint32_t produced = block;
+
+        if (in) {
+            for (uint32_t i = 0; i < consumed * swr->channels; i++) {
+                input[i] = (int16_t)(avp_swr_read_sample(in + i * bytes, swr->bits) / 65536);
+            }
+        }
+        if (speex_resampler_process_interleaved_int(swr->state, in ? input : NULL, &consumed,
+                                                    output, &produced) != RESAMPLER_ERR_SUCCESS ||
+            (!consumed && !produced) || produced > remaining) {
+            return AVP_IO;
+        }
+        for (uint32_t i = 0; i < produced * swr->channels; i++) {
+            avp_swr_write_sample(out + i * bytes, swr->bits, (int32_t)output[i] * 65536);
+        }
+        if (in) {
+            in += consumed * swr->channels * bytes;
+        }
+        out += produced * swr->channels * bytes;
+        frames -= consumed;
+        remaining -= produced;
+    }
+    return remaining ? AVP_IO : AVP_OK;
+}
+
+avp_status_t avp_sample_rate_convert_interleaved(avp_swr_handle_t handle,
                                                  avp_sw_sample_t in,
                                                  uint32_t in_samples,
                                                  avp_sw_sample_t out,
                                                  uint32_t *out_samples)
 {
-    const avp_swr_sinc_table_t *table;
-    uint32_t sample;
-    uint32_t produced;
-    uint32_t last_sample = 0u;
-    uint32_t samp_frac_num = 0u;
-    uint32_t int_advance;
-    uint32_t frac_advance;
-    uint8_t ch;
+    uint32_t skip;
+    uint64_t scaled, required;
+    size_t stride;
 
-    if (in == NULL || out == NULL || out_samples == NULL ||
-        in_samples == 0u ||
-        avp_swr_check_sample_params(channels, bits_per_sample) == 0) {
+    if (!handle || !out_samples || !out || (!in && in_samples) || (in && !in_samples)) {
         return AVP_EINVAL;
     }
-
-    produced = avp_swr_get_out_samples(src_sample_rate,
-                                       dst_sample_rate,
-                                       in_samples);
-
-    if (src_sample_rate == dst_sample_rate) {
-        memcpy(out,
-               in,
-               (size_t)in_samples * channels *
-                   avp_swr_get_sample_bytes(bits_per_sample));
-        *out_samples = in_samples;
-        return AVP_OK;
+    if (handle->drained) {
+        *out_samples = 0;
+        return in ? AVP_EINVAL : AVP_OK;
+    }
+    if (!in && handle->state) {
+        in_samples = speex_resampler_get_input_latency(handle->state);
     }
 
-    table = avp_swr_find_sinc_table(src_sample_rate, dst_sample_rate);
-    if (table == NULL) {
-        return AVP_EUNSUPPORTED;
+    /* Account for initial latency and carry the rounding remainder across
+     * calls. Check capacity before advancing any channel's filter state. */
+    skip = in_samples < handle->skip ? in_samples : handle->skip;
+    scaled = (uint64_t)(in_samples - skip) * handle->dst_rate + handle->phase;
+    required = scaled / handle->src_rate;
+    stride = handle->channels * avp_swr_get_sample_bytes(handle->bits);
+    if (required > UINT32_MAX || required > SIZE_MAX / stride || in_samples > SIZE_MAX / stride) {
+        return AVP_ERANGE;
+    }
+    if (*out_samples < required) {
+        *out_samples = (uint32_t)required;
+        return AVP_EBUFFER;
     }
 
-    int_advance = table->num_rate / table->den_rate;
-    frac_advance = table->num_rate % table->den_rate;
-
-    for (sample = 0u; sample < produced; sample++) {
-        for (ch = 0u; ch < channels; ch++) {
-            int32_t value;
-
-            value = avp_swr_resample_interleaved_sample(table,
-                                                        in,
-                                                        in_samples,
-                                                        ch,
-                                                        channels,
-                                                        bits_per_sample,
-                                                        last_sample,
-                                                        samp_frac_num);
-            avp_swr_write_interleaved_sample(out,
-                                             sample,
-                                             ch,
-                                             channels,
-                                             bits_per_sample,
-                                             value);
+    if (!handle->state) {
+        if (in) {
+            memmove(out, in, in_samples * stride);
         }
-
-        last_sample += int_advance;
-        samp_frac_num += frac_advance;
-        if (samp_frac_num >= table->den_rate) {
-            samp_frac_num -= table->den_rate;
-            last_sample++;
+    } else if (handle->bits == 16u && !(((uintptr_t)in | (uintptr_t)out) & 1u)) {
+        spx_uint32_t consumed = in_samples;
+        /* Speex needs nonzero capacity to consume samples during startup. */
+        spx_uint32_t produced = required ? (uint32_t)required : 1u;
+        if (speex_resampler_process_interleaved_int(handle->state, in, &consumed, out,
+                                                    &produced) != RESAMPLER_ERR_SUCCESS ||
+            consumed != in_samples || produced != required) {
+            return AVP_IO;
         }
+    } else if (avp_swr_process_pcm(handle, in, in_samples, out, (uint32_t)required) != AVP_OK) {
+        return AVP_IO;
     }
-
-    *out_samples = produced;
+    handle->skip -= skip;
+    handle->phase = (uint32_t)(scaled % handle->src_rate);
+    handle->drained = !in;
+    *out_samples = (uint32_t)required;
     return AVP_OK;
 }
 
@@ -772,73 +702,8 @@ avp_status_t avp_sample_rate_convert_planar(uint32_t src_sample_rate,
                                             avp_sw_sample_t out[],
                                             uint32_t *out_samples)
 {
-    const avp_swr_sinc_table_t *table;
-    uint32_t sample;
-    uint32_t produced;
-    uint32_t last_sample = 0u;
-    uint32_t samp_frac_num = 0u;
-    uint32_t int_advance;
-    uint32_t frac_advance;
-    uint8_t ch;
-
-    if (!avp_swr_check_planar_buffer(in, channels) ||
-        !avp_swr_check_planar_buffer(out, channels) ||
-        out_samples == NULL ||
-        in_samples == 0u ||
-        avp_swr_check_sample_params(channels, bits_per_sample) == 0) {
-        return AVP_EINVAL;
-    }
-
-    produced = avp_swr_get_out_samples(src_sample_rate,
-                                       dst_sample_rate,
-                                       in_samples);
-
-    if (src_sample_rate == dst_sample_rate) {
-        uint8_t bytes = avp_swr_get_sample_bytes(bits_per_sample);
-
-        for (ch = 0u; ch < channels; ch++) {
-            memcpy(out[ch], in[ch], (size_t)in_samples * bytes);
-        }
-        *out_samples = in_samples;
-        return AVP_OK;
-    }
-
-    table = avp_swr_find_sinc_table(src_sample_rate, dst_sample_rate);
-    if (table == NULL) {
-        return AVP_EUNSUPPORTED;
-    }
-
-    int_advance = table->num_rate / table->den_rate;
-    frac_advance = table->num_rate % table->den_rate;
-
-    for (sample = 0u; sample < produced; sample++) {
-        for (ch = 0u; ch < channels; ch++) {
-            int32_t value;
-
-            value = avp_swr_resample_planar_sample(table,
-                                                   in,
-                                                   in_samples,
-                                                   ch,
-                                                   bits_per_sample,
-                                                   last_sample,
-                                                   samp_frac_num);
-            avp_swr_write_planar_sample(out,
-                                        sample,
-                                        ch,
-                                        bits_per_sample,
-                                        value);
-        }
-
-        last_sample += int_advance;
-        samp_frac_num += frac_advance;
-        if (samp_frac_num >= table->den_rate) {
-            samp_frac_num -= table->den_rate;
-            last_sample++;
-        }
-    }
-
-    *out_samples = produced;
-    return AVP_OK;
+    return avp_swr_convert_rate(src_sample_rate, dst_sample_rate, channels, bits_per_sample,
+                                in, in_samples, out, out_samples, AVP_SAMPLE_LAYOUT_PLANAR);
 }
 
 avp_status_t avp_swr_planar2interleave(uint8_t channels,

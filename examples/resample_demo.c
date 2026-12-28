@@ -93,7 +93,8 @@ static int validate_output_value(resample_mode_t mode, uint32_t value)
     }
 }
 
-static int convert_once(const avp_audio_format_t *in_fmt,
+static int convert_once(avp_swr_handle_t swr,
+                        const avp_audio_format_t *in_fmt,
                         const avp_audio_format_t *out_fmt,
                         avp_sw_sample_t in[],
                         uint32_t in_samples,
@@ -111,18 +112,8 @@ static int convert_once(const avp_audio_format_t *in_fmt,
         return -1;
     }
 
-    if (in_fmt->sample_rate != out_fmt->sample_rate) {
-        if (avp_sample_rate_convert_interleaved(in_fmt->sample_rate,
-                                                out_fmt->sample_rate,
-                                                in_fmt->channels,
-                                                in_fmt->bits_per_sample,
-                                                in[0],
-                                                in_samples,
-                                                out[0],
-                                                out_samples) != AVP_OK) {
-            return -1;
-        }
-        return 0;
+    if (swr) {
+        return avp_sample_rate_convert_interleaved(swr, in[0], in_samples, out[0], out_samples);
     }
 
     if (in_fmt->bits_per_sample != out_fmt->bits_per_sample) {
@@ -175,11 +166,12 @@ int main(int argc, char **argv)
     const char *output_path = DEFAULT_OUTPUT_PCM;
     resample_mode_t mode = RESAMPLE_MODE_RATE;
     uint32_t out_value = DEFAULT_OUT_SAMPLE_RATE;
+    avp_swr_handle_t swr = NULL;
     avp_audio_format_t in_fmt;
     avp_audio_format_t out_fmt;
     avp_sw_sample_t input_planes[1];
     avp_sw_sample_t output_planes[1];
-    uint8_t input_buffer[INPUT_FRAMES_PER_READ * INPUT_CHANNELS * (INPUT_BITS / 8u)];
+    int16_t input_buffer[INPUT_FRAMES_PER_READ * INPUT_CHANNELS];
     uint32_t output_capacity_samples;
     uint8_t output_bytes_per_frame;
     uint32_t max_input_frames = 0u;
@@ -275,6 +267,12 @@ int main(int argc, char **argv)
     }
 
     free_memory = avp_mem_free_size();
+    if (mode == RESAMPLE_MODE_RATE &&
+        avp_swr_open(&swr, in_fmt.sample_rate, out_fmt.sample_rate, in_fmt.channels,
+                     in_fmt.bits_per_sample, AVP_SWR_QUALITY_DEFAULT) != AVP_OK) {
+        printf("open resampler failed\n");
+        goto out;
+    }
     printf("resample demo start: free memory=%u bytes\n", (unsigned int)free_memory);
     printf("input: %s, %u Hz, %u bit, %u ch, interleaved PCM\n",
            input_path,
@@ -290,28 +288,26 @@ int main(int argc, char **argv)
            (unsigned int)out_fmt.channels);
 
     for (;;) {
-        size_t bytes_read;
+        uint32_t request = INPUT_FRAMES_PER_READ;
         uint32_t in_samples;
-        uint32_t out_samples;
+        uint32_t out_samples = output_capacity_samples;
         clock_t convert_start;
 
-        bytes_read = fread(input_buffer, 1u, sizeof(input_buffer), input_fp);
-        bytes_read -= bytes_read % (INPUT_CHANNELS * (INPUT_BITS / 8u));
-        if (bytes_read == 0u) {
+        if (max_input_frames && request > max_input_frames - total_in_samples) {
+            request = max_input_frames - total_in_samples;
+        }
+        in_samples = fread(input_buffer, sizeof(input_buffer[0]) * INPUT_CHANNELS, request, input_fp);
+        if (ferror(input_fp)) {
+            printf("read input failed\n");
+            goto out;
+        }
+        if (!in_samples && !swr) {
             break;
         }
-
-        in_samples = (uint32_t)(bytes_read / (INPUT_CHANNELS * (INPUT_BITS / 8u)));
-        if (max_input_frames != 0u && total_in_samples + in_samples > max_input_frames) {
-            in_samples = max_input_frames - total_in_samples;
-        }
-        if (in_samples == 0u) {
-            break;
-        }
-
-        input_planes[0] = input_buffer;
+        /* NULL input drains the delayed samples once at EOF. */
+        input_planes[0] = in_samples ? input_buffer : NULL;
         convert_start = clock();
-        if (convert_once(&in_fmt, &out_fmt, input_planes, in_samples,
+        if (convert_once(swr, &in_fmt, &out_fmt, input_planes, in_samples,
                          output_planes, &out_samples) != 0) {
             printf("convert block %u failed\n", (unsigned int)block_count);
             goto out;
@@ -327,14 +323,14 @@ int main(int argc, char **argv)
 
         total_in_samples += in_samples;
         total_out_samples += out_samples;
-        block_count++;
-        if (max_input_frames != 0u && total_in_samples >= max_input_frames) {
+        if (!in_samples) {
             break;
         }
+        block_count++;
     }
 
     {
-        uint32_t audio_duration_ms = total_in_samples * 1000u / in_fmt.sample_rate;
+        uint32_t audio_duration_ms = (uint64_t)total_in_samples * 1000u / in_fmt.sample_rate;
         double process_time_ms = ((double)total_convert_ticks * 1000.0) / (double)CLOCKS_PER_SEC;
         double cpu_usage = audio_duration_ms == 0u ? 0.0 :
                                                      (process_time_ms * 100.0) /
@@ -354,6 +350,7 @@ int main(int argc, char **argv)
     ret = 0;
 
 out:
+    avp_swr_close(swr);
     if (output_fp != NULL) {
         fclose(output_fp);
     }

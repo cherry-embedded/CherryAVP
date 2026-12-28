@@ -124,26 +124,50 @@ avp_status_t avp_channel_convert_planar(uint8_t src_channels,
                                         avp_sw_sample_t out[],
                                         uint32_t samples);
 
+#define AVP_SWR_QUALITY_DEFAULT 4u
+
+typedef struct avp_swr *avp_swr_handle_t;
+
 /**
- * \brief Convert one input buffer to the requested output format.
- * \param src_sample_rate Parameter src_sample_rate.
- * \param dst_sample_rate Parameter dst_sample_rate.
- * \param channels Parameter channels.
- * \param bits_per_sample Parameter bits_per_sample.
- * \param in Parameter in.
- * \param in_samples Parameter in_samples.
- * \param out Parameter out.
- * \param out_samples Parameter out_samples.
- * \return Status code. See avp_status_t for details.
+ * \brief Open an interleaved PCM stream.
+ * \param handle Receives the stream handle.
+ * \param src_sample_rate Input sample rate in Hz.
+ * \param dst_sample_rate Output sample rate in Hz.
+ * \param channels Interleaved channel count.
+ * \param bits_per_sample PCM bit depth (8, 16, 24 or 32).
+ * \param quality SpeexDSP quality from 0 to 10, or AVP_SWR_QUALITY_DEFAULT.
+ * \return AVP_OK on success, otherwise an avp_status_t error.
  */
-avp_status_t avp_sample_rate_convert_interleaved(uint32_t src_sample_rate,
-                                                 uint32_t dst_sample_rate,
-                                                 uint8_t channels,
-                                                 uint16_t bits_per_sample,
+avp_status_t avp_swr_open(avp_swr_handle_t *handle,
+                          uint32_t src_sample_rate,
+                          uint32_t dst_sample_rate,
+                          uint8_t channels,
+                          uint16_t bits_per_sample,
+                          uint8_t quality);
+
+/**
+ * \brief Process interleaved PCM or drain the stream with NULL input and zero samples.
+ * \param handle Stream returned by avp_swr_open().
+ * \param in Input PCM, separate from out. No more input is accepted after draining.
+ * \param in_samples Samples per channel. Success consumes the entire input.
+ * \param out Output PCM buffer.
+ * \param out_samples Capacity per channel on entry, actual count on success.
+ *        Use avp_swr_get_out_samples() to size a normal output block.
+ * \return AVP_OK on success. AVP_EBUFFER reports the required capacity in
+ *         out_samples without consuming input or advancing the stream.
+ */
+avp_status_t avp_sample_rate_convert_interleaved(avp_swr_handle_t handle,
                                                  avp_sw_sample_t in,
                                                  uint32_t in_samples,
                                                  avp_sw_sample_t out,
                                                  uint32_t *out_samples);
+
+/**
+ * \brief Release the stream and discard any undrained samples.
+ * \param handle Stream returned by avp_swr_open(), or NULL.
+ */
+void avp_swr_close(avp_swr_handle_t handle);
+
 /**
  * \brief Convert one input buffer to the requested output format.
  * \param src_sample_rate Parameter src_sample_rate.
