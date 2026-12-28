@@ -231,6 +231,18 @@ void mp3_pcm_decode_close(audio_codec_dec_handle_t handle)
     avp_free(decoder);
 }
 
+avp_status_t mp3_pcm_decode_reset(audio_codec_dec_handle_t handle)
+{
+    mp3_opencore_decoder_t *decoder = (mp3_opencore_decoder_t *)handle;
+
+    if (decoder == NULL) {
+        return AVP_EINVAL;
+    }
+
+    pvmp3_resetDecoder(decoder->mem);
+    return AVP_OK;
+}
+
 avp_status_t mp3_pcm_decode_frame(audio_codec_dec_handle_t handle,
                                   audio_codec_dec_in_frame_t *in_frame,
                                   audio_codec_dec_out_frame_t *out_frame)

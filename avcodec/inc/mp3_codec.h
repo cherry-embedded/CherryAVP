@@ -123,6 +123,14 @@ audio_codec_dec_handle_t mp3_pcm_decode_open(void);
  * \param handle Parameter handle.
  */
 void mp3_pcm_decode_close(audio_codec_dec_handle_t handle);
+
+/**
+ * \brief Clear decoder history while retaining the stream configuration.
+ * \param handle Decoder handle.
+ * \return Status code. See avp_status_t for details.
+ */
+avp_status_t mp3_pcm_decode_reset(audio_codec_dec_handle_t handle);
+
 /**
  * \brief Decode one input frame into PCM output.
  * \param handle Parameter handle.

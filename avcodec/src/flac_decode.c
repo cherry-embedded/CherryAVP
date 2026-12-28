@@ -658,6 +658,25 @@ void flac_pcm_decode_close(audio_codec_dec_handle_t handle)
     avp_free(decoder);
 }
 
+avp_status_t flac_pcm_decode_reset(audio_codec_dec_handle_t handle)
+{
+    flac_pcm_decoder_t *decoder = (flac_pcm_decoder_t *)handle;
+
+    if (decoder == NULL) {
+        return AVP_EINVAL;
+    }
+
+    /* Keep the parsed STREAMINFO. The next input is a frame, not a file header. */
+    decoder->input = NULL;
+    decoder->input_size = 0u;
+    decoder->input_pos = 0u;
+    decoder->out_frame = NULL;
+    decoder->frame_bytes = 0u;
+    decoder->write_called = 0u;
+    decoder->error_seen = 0u;
+    return FLAC__stream_decoder_flush(decoder->stream_decoder) ? AVP_OK : AVP_EBADFRAME;
+}
+
 avp_status_t flac_pcm_decode_frame(audio_codec_dec_handle_t handle,
                                    audio_codec_dec_in_frame_t *in_frame,
                                    audio_codec_dec_out_frame_t *out_frame)

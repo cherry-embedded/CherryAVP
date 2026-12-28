@@ -30,6 +30,11 @@ void pcm_decode_close(audio_codec_dec_handle_t handle)
     avp_free(handle);
 }
 
+avp_status_t pcm_decode_reset(audio_codec_dec_handle_t handle)
+{
+    return handle == NULL ? AVP_EINVAL : AVP_OK;
+}
+
 static int32_t pcm_read_sample(const uint8_t *sample, uint16_t bits)
 {
     int32_t value;

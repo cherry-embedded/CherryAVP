@@ -123,7 +123,6 @@ audio_codec_dec_handle_t aac_pcm_decode_open(const aac_dec_config_t *config)
 {
     aac_opencore_decoder_t *decoder;
     UInt32 mem_size;
-    Int status;
 
     if (config == NULL ||
         (config->has_no_adts_header && (config->channels == 0u || config->channels > AAC_MAX_CHANNELS))) {
@@ -136,7 +135,6 @@ audio_codec_dec_handle_t aac_pcm_decode_open(const aac_dec_config_t *config)
     }
 
     memset(decoder, 0, sizeof(*decoder));
-    decoder->first_frame = 1u;
     decoder->config = *config;
 
     mem_size = PVMP4AudioDecoderGetMemRequirements();
@@ -145,26 +143,9 @@ audio_codec_dec_handle_t aac_pcm_decode_open(const aac_dec_config_t *config)
         avp_free(decoder);
         return NULL;
     }
-    decoder->ext.aacPlusEnabled = config->aac_plus_enabled ? TRUE : FALSE;
-    if (PVMP4AudioDecoderInitLibrary(&decoder->ext, decoder->mem) != 0) {
-        avp_free(decoder->mem);
-        avp_free(decoder);
+    if (aac_pcm_decode_reset(decoder) != AVP_OK) {
+        aac_pcm_decode_close(decoder);
         return NULL;
-    }
-
-    if (decoder->config.has_no_adts_header) {
-        status = PVMP4SetAudioConfig(&decoder->ext,
-                                     decoder->mem,
-                                     1,
-                                     (Int)decoder->config.sample_rate,
-                                     decoder->config.channels,
-                                     MP4AUDIO_AAC_LC);
-        if (status != MP4AUDEC_SUCCESS) {
-            avp_free(decoder->mem);
-            avp_free(decoder);
-            return NULL;
-        }
-        decoder->first_frame = 0u;
     }
 
     return (audio_codec_dec_handle_t)decoder;
@@ -183,6 +164,38 @@ void aac_pcm_decode_close(audio_codec_dec_handle_t handle)
     }
 
     avp_free(decoder);
+}
+
+avp_status_t aac_pcm_decode_reset(audio_codec_dec_handle_t handle)
+{
+    aac_opencore_decoder_t *decoder = (aac_opencore_decoder_t *)handle;
+    Int status;
+
+    if (decoder == NULL) {
+        return AVP_EINVAL;
+    }
+
+    memset(&decoder->ext, 0, sizeof(decoder->ext));
+    decoder->first_frame = 1u;
+    decoder->ext.aacPlusEnabled = decoder->config.aac_plus_enabled ? TRUE : FALSE;
+    if (PVMP4AudioDecoderInitLibrary(&decoder->ext, decoder->mem) != 0) {
+        return AVP_EBADFRAME;
+    }
+
+    if (decoder->config.has_no_adts_header) {
+        status = PVMP4SetAudioConfig(&decoder->ext,
+                                     decoder->mem,
+                                     1,
+                                     (Int)decoder->config.sample_rate,
+                                     decoder->config.channels,
+                                     MP4AUDIO_AAC_LC);
+        if (status != MP4AUDEC_SUCCESS) {
+            return AVP_EBADHEADER;
+        }
+        decoder->first_frame = 0u;
+    }
+
+    return AVP_OK;
 }
 
 avp_status_t aac_pcm_decode_frame(audio_codec_dec_handle_t handle,

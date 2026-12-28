@@ -121,6 +121,21 @@ void vorbis_pcm_decode_close(audio_codec_dec_handle_t handle)
     avp_free(decoder);
 }
 
+avp_status_t vorbis_pcm_decode_reset(audio_codec_dec_handle_t handle)
+{
+    vorbis_pcm_decoder_t *decoder = (vorbis_pcm_decoder_t *)handle;
+
+    if (decoder == NULL) {
+        return AVP_EINVAL;
+    }
+
+    if (vorbis_synthesis_restart(&decoder->dsp) != 0) {
+        return AVP_EBADFRAME;
+    }
+    decoder->packetno = 3u;
+    return AVP_OK;
+}
+
 avp_status_t vorbis_pcm_decode_frame(audio_codec_dec_handle_t handle,
                                      audio_codec_dec_in_frame_t *in_frame,
                                      audio_codec_dec_out_frame_t *out_frame)

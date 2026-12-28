@@ -180,6 +180,21 @@ void amr_pcm_decode_close(audio_codec_dec_handle_t handle)
     avp_free(decoder);
 }
 
+avp_status_t amr_pcm_decode_reset(audio_codec_dec_handle_t handle)
+{
+    amr_opencore_decoder_t *decoder = (amr_opencore_decoder_t *)handle;
+
+    if (decoder == NULL) {
+        return AVP_EINVAL;
+    }
+
+    if (decoder->format == AMR_FORMAT_NB) {
+        return Decoder_Interface_reset(decoder->state) == 0 ? AVP_OK : AVP_EBADFRAME;
+    }
+    D_IF_reset(decoder->state);
+    return AVP_OK;
+}
+
 avp_status_t amr_pcm_decode_frame(audio_codec_dec_handle_t handle,
                                   audio_codec_dec_in_frame_t *in_frame,
                                   audio_codec_dec_out_frame_t *out_frame)
