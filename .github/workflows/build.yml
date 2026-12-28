@@ -21,3 +21,43 @@ jobs:
         run: |
           pip install matplotlib
           ./scripts/test_examples.sh
+
+  build_web:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Emscripten
+        run: sudo apt-get update && sudo apt-get install -y emscripten
+
+      - name: Build WebAssembly and offline playground
+        working-directory: examples/web
+        run: |
+          emcmake cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 4
+
+      - name: Verify web assets
+        working-directory: examples/web/build
+        run: |
+          for asset in index.html logo.jpg style.css samples.js app.js worker.js cherryavp_web.js cherryavp_web.wasm CherryAVP.html; do
+            test -s "$asset"
+          done
+          node --check app.js
+          node --check worker.js
+          node -e "new WebAssembly.Module(require('fs').readFileSync('cherryavp_web.wasm'))"
+
+      - name: Upload web playground
+        uses: actions/upload-artifact@v4
+        with:
+          name: CherryAVP-Web
+          path: |
+            examples/web/build/index.html
+            examples/web/build/logo.jpg
+            examples/web/build/style.css
+            examples/web/build/*.js
+            examples/web/build/cherryavp_web.wasm
+            examples/web/build/CherryAVP.html
+          if-no-files-found: error

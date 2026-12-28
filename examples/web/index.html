@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CherryAVP · Audio Codec Playground</title>
+<link rel="icon" type="image/jpeg" href="logo.jpg">
+<link rel="stylesheet" href="style.css">
+<script defer src="samples.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header><div class="wrap">
+<strong><img src="logo.jpg" width="38" height="38" alt="">CherryAVP</strong>
+<nav><button data-mode="decoder" aria-pressed="true">Decoder</button>
+<button data-mode="encoder" aria-pressed="false">Encoder</button>
+<button data-mode="resampler" aria-pressed="false">Resampler</button>
+<button data-mode="afe" aria-pressed="false">AFE 3A</button>
+<button data-mode="features" aria-pressed="false">Audio Feature Extraction</button><span>EQ</span><span>Mixer</span></nav>
+<div class="row tools"><small>WebAssembly</small><button id="language" type="button" lang="zh-CN">中文</button></div>
+</div></header>
+<main class="wrap">
+<div id="afe" hidden>
+<section class="heading"><div><h1>AFE 3A</h1>
+<p>Use matching mono S16LE PCM files. Each frame is 10 ms.</p></div>
+<button id="afeDemo">Load test signal</button></section>
+<section class="card">
+<div class="row encTools" id="afeInputs">
+<label>Sample rate (Hz)<select id="afeRate"><option>8000</option><option selected>16000</option><option>32000</option></select></label>
+<label><input id="aec" type="checkbox" checked>Echo cancellation</label>
+<label>Delay (ms)<input id="afeDelay" type="number" min="0" max="500" value="0" required></label>
+<label><input id="ns" type="checkbox" checked>Noise suppression</label>
+<label><input id="agc" type="checkbox" checked>Automatic gain</label>
+</div>
+<div class="row encTools" id="nearRow">
+<div class="track"><div><b>Near end · Microphone</b><p id="nearName"></p></div></div>
+<input type="file" hidden id="nearFile" accept=".pcm,.raw"><button id="nearOpen">Open raw PCM</button>
+<audio id="nearAudio" controls></audio></div>
+<div class="row encTools" id="farRow">
+<div class="track"><div><b>Far end · Playback reference</b><p id="farName"></p></div></div>
+<input type="file" hidden id="farFile" accept=".pcm,.raw"><button id="farOpen">Open raw PCM</button>
+<button id="farClear">Clear</button><audio id="farAudio" controls></audio></div>
+<div class="row encTools"><button class="primary" id="afeRun">Run 3A</button>
+<small id="afeState" role="status"></small></div>
+<div id="afeResult" hidden>
+<div class="row encTools"><b>Output</b><audio controls id="afeAudio"></audio>
+<a download="afe.pcm" id="afePCM">PCM</a><a download="afe.wav" id="afeWAV">WAV</a></div>
+<div class="row encTools" id="afeStats"></div></div>
+</section></div>
+<div id="decoder">
+<section class="heading"><div><h1>Audio Codec Playground</h1>
+<p>Decode audio locally in your browser with CherryAVP.</p></div>
+<button id="browse"><i data-icon="upload"></i>Open audio file</button>
+<input type="file" id="input" hidden>
+</section>
+<section class="card">
+<div class="settings">
+<div class="track"><i data-icon="audio"></i><div><b id="name">Drop an audio file here</b><p id="size">or use the built-in test signal</p></div></div>
+<label>Format<select id="format"><option value="">Auto</option></select></label>
+<label>Frames<input type="number" min="0" max="4294967295" step="1" placeholder="All" id="limit" title="Blank or zero decodes all frames"></label>
+<button class="primary" id="run"><i data-icon="bolt"></i>Decode</button>
+</div>
+<div class="scope">
+<div class="row"><b><i data-icon="wave"></i>PCM waveform</b><small id="state">Ready</small></div>
+<canvas id="wave" height="280" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="100"></canvas>
+<div class="row transport">
+<button id="play" aria-label="Play or pause" disabled><i data-icon="play"></i></button>
+<time id="time">00:00 / 00:00</time>
+<div id="meta"></div>
+<button id="toResampler" disabled>Send to resampler</button>
+<button id="toEncoder" disabled>Send to encoder</button>
+<a id="pcm" download><i data-icon="down"></i>PCM</a>
+<a id="wav" download><i data-icon="down"></i>WAV</a>
+</div>
+<audio id="player"></audio>
+</div>
+</section>
+<div id="decodeStats">
+<h2>Decode statistics</h2>
+<section class="metrics"></section>
+</div>
+<section class="card console">
+<div class="row"><b><i data-icon="terminal"></i>Console</b>
+<label><input type="checkbox" id="verbose">Frame logs</label>
+<button id="clear">Clear</button></div>
+<p id="error" role="alert" hidden></p>
+<pre id="logs" aria-live="polite"></pre>
+</section>
+<footer><span>CherryAVP &nbsp; / &nbsp; <span>Audio Codec Playground</span></span> <button id="demo">Load test signal</button></footer>
+</div>
+<div id="encoder" hidden>
+<section class="heading">
+<div><h1>Audio encoder</h1><p>Use raw PCM or send PCM from Decoder. Sample rate and channels are preserved.</p></div>
+<button id="encBrowse"><i data-icon="upload"></i>Open raw PCM</button>
+<input type="file" id="encInput" accept=".pcm,.raw" hidden>
+</section>
+<section class="card">
+<div class="settings">
+<div class="track"><i data-icon="audio"></i><div><b id="encName"></b><p id="encInfo"></p></div></div>
+<button id="encReuse" disabled>Use decoded audio</button>
+</div>
+<div class="settings encParams">
+<label>Sample rate (Hz)<input id="encRate" type="number" min="1" step="1" required value="44100"></label>
+<label>Channels<input id="encChannels" type="number" min="1" max="255" required value="2"></label>
+<label>Bit depth<select id="encBits">
+<option value="8">8 · U8</option><option value="16" selected>16 · S16LE</option>
+<option value="24">24 · S24LE</option><option value="32">32 · S32LE</option>
+</select></label>
+<label>Codec<select id="encCodec">
+<option value="">All</option><option value="g711a">G.711 A-law</option><option value="g711u">G.711 μ-law</option>
+<option value="g722">G.722</option><option value="adpcm">IMA ADPCM</option>
+<option value="flac">FLAC</option><option value="opus">Opus</option>
+</select></label>
+<button id="encRun" class="primary" disabled>Encode</button>
+</div>
+<div class="row encTools">
+<span id="encNote"></span>
+<small id="encState" role="status"></small>
+</div>
+</section>
+<h2>Encoding results</h2>
+<section class="card" id="encResults">
+<table><thead><tr><th>Codec</th><th>Sample rate</th><th>PCM16 size</th><th>File size</th><th>Bitrate</th><th>Encode time</th><th>Decode check</th><th>Output</th></tr></thead>
+<tbody id="encRows"></tbody></table>
+<p id="encHint">Choose a codec or select All to test every compatible encoder.</p>
+</section>
+<div class="row encTools" id="encPreview" hidden><b id="encPlaying"></b><audio id="encPlayer" controls></audio></div>
+</div>
+<div id="resampler" hidden>
+<section class="heading">
+<div><h1>PCM converter</h1><p>Change sample rate, bit depth and channels together or separately.</p></div>
+<button id="rsBrowse"><i data-icon="upload"></i>Open raw PCM</button>
+<input type="file" id="rsInput" accept=".pcm,.raw" hidden>
+</section>
+<section class="card">
+<div class="settings">
+<div class="track"><i data-icon="audio"></i><div><b id="rsName"></b><p id="rsInfo"></p></div></div>
+<button id="rsReuse" disabled>Use decoded audio</button>
+</div>
+<div class="rsFields">
+<b>Input</b>
+<label>Sample rate (Hz)<input id="rsRate" type="number" min="1000" max="192000" required value="44100"></label>
+<label>Channels<input id="rsChannels" type="number" min="1" max="255" required value="2"></label>
+<label>Bit depth<select id="rsBits">
+<option value="8">8 · U8</option><option value="16" selected>16 · S16LE</option>
+<option value="24">24 · S24LE</option><option value="32">32 · S32LE</option>
+</select></label>
+</div>
+<div class="rsFields">
+<b>Output</b>
+<label>Sample rate (Hz)<input id="rsTarget" type="number" min="1000" max="192000" placeholder="Unchanged" list="rsRates"></label>
+<datalist id="rsRates"><option>8000</option><option>16000</option><option>22050</option><option>32000</option><option>44100</option><option>48000</option><option>96000</option><option>192000</option></datalist>
+<label>Channels<input id="rsOutChannels" type="number" min="1" max="255" placeholder="Unchanged"></label>
+<label>Bit depth<select id="rsOutBits">
+<option value="">Unchanged</option><option value="8">8 · U8</option><option value="16">16 · S16LE</option>
+<option value="24">24 · S24LE</option><option value="32">32 · S32LE</option>
+</select></label>
+<label>Quality<select id="rsQuality" disabled></select></label>
+</div>
+<div class="row encTools"><p id="rsNote"></p><small id="rsState" role="status"></small><button class="primary" id="rsRun" disabled>Convert</button></div>
+</section>
+<div id="rsResult" hidden>
+<h2>Conversion results</h2>
+<section class="card">
+<div class="settings"><div class="track"><i data-icon="wave"></i><div><b id="rsFormat"></b><p id="rsStats"></p></div></div></div>
+<div class="row encTools"><audio id="rsPlayer" controls></audio>
+<button id="rsEncode">Send to encoder</button>
+<a id="rsPCM" download><i data-icon="down"></i>PCM</a>
+<a id="rsWAV" download><i data-icon="down"></i>WAV</a>
+</div>
+</section>
+</div>
+</div>
+<div id="features" hidden>
+<section class="heading">
+<div><h1>Audio Feature Extraction</h1>
+<p>Explore Mel and Bark cepstral coefficients across time.</p></div>
+<button id="featureDemo"><i data-icon="wave"></i>Load test signal</button>
+</section>
+<div class="workspace">
+<aside class="card controls">
+<div class="row sourceTitle"><b>Source A</b><button id="compare" aria-pressed="false">+ Compare</button></div>
+<button id="featureBrowse">
+<i data-icon="upload"></i><span id="featureName"></span>
+<span>Drop audio or browse files</span>
+</button>
+<input type="file" id="featureInput" hidden>
+<select id="sampleA" aria-label="Load sample A"></select>
+<button id="useDecoder" disabled>Use decoded audio</button>
+<div id="second" hidden>
+<b>Source B</b>
+<button id="browseB"><i data-icon="upload"></i><span id="nameB"></span></button>
+<input type="file" id="inputB" hidden>
+<select id="sampleB" aria-label="Load sample B"></select>
+</div>
+<label>Algorithm
+<select id="algorithm">
+<option value="mfcc">MFCC</option>
+<option value="bfcc">BFCC</option>
+</select>
+</label>
+<dl>
+<dt>Window</dt><dd id="windowSize"></dd>
+<dt>Hop</dt><dd id="hopSize"></dd>
+<dt>Filter bank</dt><dd id="filters"></dd>
+<dt>Coefficients</dt><dd id="dimensions"></dd>
+</dl>
+<button class="primary" id="extract"><i data-icon="bolt"></i>Extract features</button>
+</aside>
+<section class="card features">
+<div class="row">
+<div class="featureInfo"><b id="featureTitle"></b><p id="featureStatus" role="status"></p></div>
+<a id="bin" download><i data-icon="down"></i>Float32 BIN</a>
+<a id="binB" download hidden><i data-icon="down"></i>BIN B</a>
+</div>
+<div id="matrix" hidden>
+<div class="views" role="group" aria-label="Analysis view">
+<button data-view="heatmap" aria-pressed="true">Heatmap</button>
+<button data-view="curve">Coefficient curve</button>
+<button data-view="spectrum">Spectrogram</button>
+<button data-view="stats">Statistics</button>
+</div>
+<div id="charts">
+<div class="plot">
+<div class="row" id="chartTools">
+<label id="normLabel">Normalization
+<select id="norm"><option value="Row">Row</option><option value="Global">Global</option><option value="Fixed">Fixed</option></select></label>
+<div id="limits" hidden>
+<input id="low" type="number" step="any" value="-200" aria-label="Minimum">
+<input id="high" type="number" step="any" value="150" aria-label="Maximum">
+</div>
+<label id="curveLabel" hidden>Coefficient <select id="coefficient"></select></label>
+<span id="legend" class="legend"></span>
+</div>
+<p id="params"></p>
+<div class="heatmap"><canvas id="heat" aria-label="Source A chart, click to inspect"></canvas><div class="overlay"><i id="cursor"></i></div></div>
+<div id="plotB" hidden>
+<p id="paramsB"></p>
+<div class="heatmap"><canvas id="heatB" aria-label="Source B chart, click to inspect"></canvas><div class="overlay"><i id="cursorB"></i></div></div>
+</div>
+</div>
+<div class="inspect">
+<label>Frame index <input type="number" id="frame" min="0" value="0" step="1"></label>
+<span id="position"></span>
+<div id="coeffs"></div>
+</div>
+</div>
+<div id="statistics" hidden></div>
+</div>
+</section>
+</div>
+</div>
+</main></body></html>
