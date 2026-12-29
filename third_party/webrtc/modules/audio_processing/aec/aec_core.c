@@ -237,6 +237,7 @@ static void FilterAdaptation(
     float e_fft[2][PART_LEN1],
     float h_fft_buf[2][kExtendedNumPartitions * PART_LEN1]) {
   int i, j;
+  float gradient[PART_LEN2];
   float fft[PART_LEN2];
   for (i = 0; i < num_partitions; i++) {
     int xPos = (i + x_fft_buf_block_pos) * (PART_LEN1);
@@ -249,26 +250,16 @@ static void FilterAdaptation(
     pos = i * PART_LEN1;
 
     for (j = 0; j < PART_LEN; j++) {
-      fft[2 * j] = MulRe(x_fft_buf[0][xPos + j], -x_fft_buf[1][xPos + j],
+      gradient[2 * j] = MulRe(x_fft_buf[0][xPos + j], -x_fft_buf[1][xPos + j],
                          e_fft[0][j], e_fft[1][j]);
-      fft[2 * j + 1] = MulIm(x_fft_buf[0][xPos + j], -x_fft_buf[1][xPos + j],
+      gradient[2 * j + 1] = MulIm(x_fft_buf[0][xPos + j], -x_fft_buf[1][xPos + j],
                              e_fft[0][j], e_fft[1][j]);
     }
-    fft[1] =
+    gradient[1] =
         MulRe(x_fft_buf[0][xPos + PART_LEN], -x_fft_buf[1][xPos + PART_LEN],
               e_fft[0][PART_LEN], e_fft[1][PART_LEN]);
 
-    aec_rdft_inverse_128(fft);
-    memset(fft + PART_LEN, 0, sizeof(float) * PART_LEN);
-
-    // fft scaling
-    {
-      float scale = 2.0f / PART_LEN2;
-      for (j = 0; j < PART_LEN; j++) {
-        fft[j] *= scale;
-      }
-    }
-    aec_rdft_forward_128(fft);
+    aec_rdft_filter_128(gradient, fft);
 
     h_fft_buf[0][pos] += fft[0];
     h_fft_buf[0][pos + PART_LEN] += fft[1];
@@ -922,10 +913,8 @@ static void EchoSubtraction(AecCore* aec,
                                            [kExtendedNumPartitions * PART_LEN1],
                             float echo_subtractor_output[PART_LEN]) {
   float s_fft[2][PART_LEN1];
-  float e_extended[PART_LEN2];
   float s_extended[PART_LEN2];
   float* s;
-  float e[PART_LEN];
   float e_fft[2][PART_LEN1];
   int i;
 
@@ -960,13 +949,14 @@ static void EchoSubtraction(AecCore* aec,
 
   // Compute the time-domain echo prediction error.
   for (i = 0; i < PART_LEN; ++i) {
-    e[i] = y[i] - s[i];
+    s[i] = y[i] - s[i];
+    echo_subtractor_output[i] = s[i];
   }
 
   // Compute the frequency domain echo prediction error.
-  memset(e_extended, 0, sizeof(float) * PART_LEN);
-  memcpy(e_extended + PART_LEN, e, sizeof(float) * PART_LEN);
-  Fft(e_extended, e_fft);
+  // The second half now holds the prediction error.
+  memset(s_extended, 0, sizeof(float) * PART_LEN);
+  Fft(s_extended, e_fft);
 
   // RTC_AEC_DEBUG_RAW_WRITE(aec->e_fft_file, &e_fft[0][0],
   //                         sizeof(e_fft[0][0]) * PART_LEN1 * 2);
@@ -976,7 +966,6 @@ static void EchoSubtraction(AecCore* aec,
                              normal_error_threshold, x_pow, e_fft);
   WebRtcAec_FilterAdaptation(num_partitions, *x_fft_buf_block_pos, x_fft_buf,
                              e_fft, h_fft_buf);
-  memcpy(echo_subtractor_output, e, sizeof(float) * PART_LEN);
 }
 
 static void EchoSuppression(AecCore* aec,
@@ -985,7 +974,7 @@ static void EchoSuppression(AecCore* aec,
                             float* output,
                             float* const* outputH) {
   float efw[2][PART_LEN1];
-  float xfw[2][PART_LEN1];
+  float (*xfw)[PART_LEN1];
   float dfw[2][PART_LEN1];
   float comfortNoiseHband[2][PART_LEN1];
   float fft[PART_LEN2];
@@ -1009,8 +998,6 @@ static void EchoSuppression(AecCore* aec,
   // Filter energy
   const int delayEstInterval = 10 * aec->mult;
 
-  float* xfw_ptr = NULL;
-
   // Update eBuf with echo subtractor output.
   memcpy(aec->eBuf + PART_LEN, echo_subtractor_output,
          sizeof(float) * PART_LEN);
@@ -1030,15 +1017,14 @@ static void EchoSuppression(AecCore* aec,
 
   // Convert far-end partition to the frequency domain with windowing.
   WindowData(fft, farend);
-  Fft(fft, xfw);
-  xfw_ptr = &xfw[0][0];
 
   // Keep the windowed far-end spectra in a ring. The full history is
   // available even if the extended filter is enabled while processing.
   if (--aec->xfwBufBlockPos < 0) {
     aec->xfwBufBlockPos = kExtendedNumPartitions - 1;
   }
-  memcpy(aec->xfwBuf + aec->xfwBufBlockPos * PART_LEN1, xfw_ptr, sizeof(xfw));
+  xfw = aec->xfwBuf[aec->xfwBufBlockPos];
+  Fft(fft, xfw);
 
   aec->delayEstCtr++;
   if (aec->delayEstCtr == delayEstInterval) {
@@ -1052,7 +1038,7 @@ static void EchoSuppression(AecCore* aec,
     if (delayed_pos >= kExtendedNumPartitions) {
       delayed_pos -= kExtendedNumPartitions;
     }
-    memcpy(xfw, aec->xfwBuf + delayed_pos * PART_LEN1, sizeof(xfw));
+    xfw = aec->xfwBuf[delayed_pos];
   }
 
   WebRtcAec_SubbandCoherence(aec, efw, dfw, xfw, fft, cohde, cohxd,
@@ -1476,7 +1462,7 @@ AecCore* WebRtcAec_CreateAec() {
   WebRtcAec_PartitionDelay = PartitionDelay;
   WebRtcAec_WindowData = WindowData;
 
-#if defined(WEBRTC_ARCH_X86_FAMILY)
+#if defined(WEBRTC_ARCH_X86_FAMILY) && !defined(WEBRTC_AEC_FORCE_C)
   if (WebRtc_GetCPUInfo(kSSE2)) {
     WebRtcAec_InitAec_SSE2();
   }
@@ -1659,8 +1645,7 @@ int WebRtcAec_InitAec(AecCore* aec, int sampFreq) {
   memset(aec->sde, 0, sizeof(complex_t) * PART_LEN1);
   memset(aec->sxd, 0, sizeof(complex_t) * PART_LEN1);
   aec->xfwBufBlockPos = 0;
-  memset(aec->xfwBuf, 0,
-         sizeof(complex_t) * kExtendedNumPartitions * PART_LEN1);
+  memset(aec->xfwBuf, 0, sizeof(aec->xfwBuf));
   memset(aec->se, 0, sizeof(float) * PART_LEN1);
 
   // To prevent numerical instability in the first block.

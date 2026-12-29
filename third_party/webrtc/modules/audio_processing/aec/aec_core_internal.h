@@ -74,7 +74,7 @@ struct AecCore {
   complex_t sde[PART_LEN1];  // cross-psd of nearend and error
   complex_t sxd[PART_LEN1];  // cross-psd of farend and nearend
   // Farend windowed fft buffer.
-  complex_t xfwBuf[kExtendedNumPartitions * PART_LEN1];
+  float xfwBuf[kExtendedNumPartitions][2][PART_LEN1];
   int xfwBufBlockPos;
 
   float sx[PART_LEN1], sd[PART_LEN1], se[PART_LEN1];  // far, near, error psd

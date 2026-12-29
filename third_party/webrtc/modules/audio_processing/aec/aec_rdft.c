@@ -22,6 +22,7 @@
 #include "webrtc/modules/audio_processing/aec/aec_rdft.h"
 
 #include <math.h>
+#include <stddef.h>
 
 #include "webrtc/system_wrappers/include/cpu_features_wrapper.h"
 #include "webrtc/typedefs.h"
@@ -461,7 +462,7 @@ static void cftfsub_128_C(float* a) {
   }
 }
 
-static void cftbsub_128_C(float* a) {
+static inline void InverseButterflies(float* a, float* out) {
   int j, j1, j2, j3, l;
   float x0r, x0i, x1r, x1i, x2r, x2i, x3r, x3i;
 
@@ -481,6 +482,22 @@ static void cftbsub_128_C(float* a) {
     x2i = a[j2 + 1] + a[j3 + 1];
     x3r = a[j2] - a[j3];
     x3i = a[j2 + 1] - a[j3 + 1];
+    if (out) {
+      // The next forward FFT starts with a six-bit reversal. The two
+      // retained complex samples map to offsets k and k+4. Their partners
+      // come from the discarded half and must be zero.
+      static const unsigned char offsets[16] = {
+          0, 64, 32, 96, 16, 80, 48, 112, 8, 72, 40, 104, 24, 88, 56, 120};
+      float* dst = out + offsets[j / 2];
+      const float scale = 1.0f / 64.0f;
+      dst[0] = (x0r + x2r) * scale;
+      dst[1] = (x0i - x2i) * scale;
+      dst[2] = dst[3] = 0.0f;
+      dst[4] = (x1r - x3i) * scale;
+      dst[5] = (x1i - x3r) * scale;
+      dst[6] = dst[7] = 0.0f;
+      continue;
+    }
     a[j] = x0r + x2r;
     a[j + 1] = x0i - x2i;
     a[j2] = x0r - x2r;
@@ -492,11 +509,18 @@ static void cftbsub_128_C(float* a) {
   }
 }
 
+static void cftbsub_128_C(float* a) {
+  InverseButterflies(a, NULL);
+}
+
 static void rftfsub_128_C(float* a) {
   const float* c = rdft_w + 32;
   int j1, j2, k1, k2;
   float wkr, wki, xr, xi, yr, yi;
 
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 8
+#pragma GCC unroll 4
+#endif
   for (j1 = 1, j2 = 2; j2 < 64; j1 += 1, j2 += 2) {
     k2 = 128 - j2;
     k1 = 32 - j1;
@@ -519,6 +543,9 @@ static void rftbsub_128_C(float* a) {
   float wkr, wki, xr, xi, yr, yi;
 
   a[1] = -a[1];
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 8
+#pragma GCC unroll 4
+#endif
   for (j1 = 1, j2 = 2; j2 < 64; j1 += 1, j2 += 2) {
     k2 = 128 - j2;
     k1 = 32 - j1;
@@ -536,9 +563,8 @@ static void rftbsub_128_C(float* a) {
   a[65] = -a[65];
 }
 
-void aec_rdft_forward_128(float* a) {
+static inline void ForwardButterflies(float* a) {
   float xi;
-  bitrv2_128(a);
   cftfsub_128(a);
   rftfsub_128(a);
   xi = a[0] - a[1];
@@ -546,12 +572,37 @@ void aec_rdft_forward_128(float* a) {
   a[1] = xi;
 }
 
-void aec_rdft_inverse_128(float* a) {
+void aec_rdft_forward_128(float* a) {
+  bitrv2_128(a);
+  ForwardButterflies(a);
+}
+
+static inline void InversePrepare(float* a) {
   a[1] = 0.5f * (a[0] - a[1]);
   a[0] -= a[1];
   rftbsub_128(a);
   bitrv2_128(a);
+}
+
+void aec_rdft_inverse_128(float* a) {
+  InversePrepare(a);
   cftbsub_128(a);
+}
+
+void aec_rdft_filter_128(float* gradient, float* out) {
+  InversePrepare(gradient);
+  if (cftbsub_128 == cftbsub_128_C && bitrv2_128 == bitrv2_128_C) {
+    InverseButterflies(gradient, out);
+    ForwardButterflies(out);
+  } else {
+    // Respect platform overrides for both transforms.
+    cftbsub_128(gradient);
+    for (int i = 0; i < 64; ++i) {
+      out[i] = gradient[i] * (1.0f / 64.0f);
+      out[i + 64] = 0.0f;
+    }
+    aec_rdft_forward_128(out);
+  }
 }
 
 // code path selection
@@ -571,7 +622,7 @@ void aec_rdft_init(void) {
   cftfsub_128 = cftfsub_128_C;
   cftbsub_128 = cftbsub_128_C;
   bitrv2_128 = bitrv2_128_C;
-#if defined(WEBRTC_ARCH_X86_FAMILY)
+#if defined(WEBRTC_ARCH_X86_FAMILY) && !defined(WEBRTC_AEC_FORCE_C)
   if (WebRtc_GetCPUInfo(kSSE2)) {
     aec_rdft_init_sse2();
   }

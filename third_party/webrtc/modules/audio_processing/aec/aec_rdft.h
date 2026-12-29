@@ -50,6 +50,8 @@ void aec_rdft_init(void);
 void aec_rdft_init_sse2(void);
 void aec_rdft_forward_128(float* a);
 void aec_rdft_inverse_128(float* a);
+// Project the gradient onto the first 64 time samples. Buffers must be distinct.
+void aec_rdft_filter_128(float* gradient, float* out);
 
 #if defined(MIPS_FPU_LE)
 void aec_rdft_init_mips(void);
