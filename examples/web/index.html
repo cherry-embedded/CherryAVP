@@ -40,12 +40,31 @@
 <div class="track"><div><b>Far end · Playback reference</b><p id="farName"></p></div></div>
 <input type="file" hidden id="farFile" accept=".pcm,.raw"><button id="farOpen">Open raw PCM</button>
 <button id="farClear">Clear</button><audio id="farAudio" controls></audio></div>
+<details id="afeRefs"><summary>Correlation references (optional)</summary>
+<p>Use isolated tracks aligned with the microphone input. These files are only used for scoring.</p>
+<div class="row encTools" id="cleanRow">
+<div class="track"><div><b>Clean near-end speech</b><p id="cleanName"></p></div></div>
+<input type="file" hidden id="cleanFile" accept=".pcm,.raw"><button id="cleanOpen">Open raw PCM</button>
+<button id="cleanClear">Clear</button></div>
+<div class="row encTools" id="echoRow">
+<div class="track"><div><b>Isolated echo</b><p id="echoName"></p></div></div>
+<input type="file" hidden id="echoFile" accept=".pcm,.raw"><button id="echoOpen">Open raw PCM</button>
+<button id="echoClear">Clear</button></div>
+</details>
 <div class="row encTools"><button class="primary" id="afeRun">Run 3A</button>
 <small id="afeState" role="status"></small></div>
 <div id="afeResult" hidden>
 <div class="row encTools"><b>Output</b><audio controls id="afeAudio"></audio>
 <a download="afe.pcm" id="afePCM">PCM</a><a download="afe.wav" id="afeWAV">WAV</a></div>
-<div class="row encTools" id="afeStats"></div></div>
+<div id="afeMetrics">
+<div class="metric" style="--c:#ee4768"><b><i data-icon="clock"></i>CPU time</b><div id="afeTime">—</div></div>
+<div class="metric" style="--c:#9654e6"><b><i data-icon="cpu"></i>CPU usage</b><div id="afeUsage">—</div></div>
+<div class="metric" style="--c:#129d83"><b><i data-icon="audio"></i>Near-end correlation</b><div id="afeNear">—</div></div>
+<div class="metric" style="--c:#247beb"><b><i data-icon="wave"></i>Echo correlation</b><div id="afeEcho">—</div></div>
+</div>
+<div class="row encTools" id="afeStats"></div>
+<p class="afeHint">Browser estimates · CPU usage = processing time / audio duration. Near-end correlation is best near 1, echo correlation near 0.</p>
+<p class="afeHint" id="afeMissing" hidden>— indicates a missing reference or insufficient signal. Add isolated tracks under Correlation references.</p></div>
 </section></div>
 <div id="decoder">
 <section class="heading"><div><h1>Audio Codec Playground</h1>

@@ -107,7 +107,25 @@ adaptive digital AGC with the defaults from afe_3a_demo.c. It processes
 complete 10 ms microphone frames and bypasses AEC after the last complete
 reference frame. Voice frames count positive VAD decisions. Processing
 time includes AFE initialization and cleanup, excluding WASM startup,
-file loading and WAV packaging.
+file loading, correlation analysis and WAV packaging. CPU time is the
+elapsed time of the WebAssembly call. CPU usage divides that time by the
+processed audio duration. Both are browser estimates, sensitive to scheduling
+and WebAssembly compilation, and do not measure system-wide CPU utilization.
+
+The demo keeps separate clean speech and echo tracks. For imported audio,
+open **Correlation references** to supply either or both isolated tracks.
+Use mono S16LE PCM aligned to the microphone, with the same length and rate.
+The playback reference drives the canceller and the isolated echo describes
+the echo at the microphone. Only the latter is used for echo correlation.
+
+A separate probe estimates the pipeline delay after startup. The worker
+aligns the output and computes signed Pearson correlations over complete
+10 ms frames above −30 dB relative to each supplied track's peak frame power.
+With both tracks present, only overlapping active frames count. AEC scoring
+stops when the playback reference ends. A dash indicates a missing track
+or insufficient signal. Near-end correlation close to 1 indicates waveform
+similarity. Echo correlation close to 0 indicates low linear correlation,
+not a direct measurement of echo attenuation.
 
 ## MFCC and BFCC
 

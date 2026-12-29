@@ -50,7 +50,8 @@ static int is_valid_sample_rate(uint32_t sample_rate)
 static void print_usage(const char *program)
 {
     printf("usage: %s <near.pcm> <far.pcm> <output.pcm> "
-           "[sample_rate:8000|16000|32000] [frame_count]\n",
+           "[sample_rate:8000|16000|32000] [frame_count] "
+           "[aec:0|1] [ns:0|1] [agc:0|1] [vad:0|1]\n",
            program);
 }
 
@@ -58,7 +59,11 @@ static int run_demo(const char *near_path,
                     const char *far_path,
                     const char *output_path,
                     uint32_t sample_rate,
-                    uint32_t frame_count)
+                    uint32_t frame_count,
+                    uint8_t enable_aec,
+                    uint8_t enable_ns,
+                    uint8_t enable_agc,
+                    uint8_t enable_vad)
 {
     FILE *near_fp = NULL;
     FILE *far_fp = NULL;
@@ -108,10 +113,10 @@ static int run_demo(const char *near_path,
     printf("afe demo start: free memory=%u bytes\n", (unsigned int)free_memory);
 
     config.sample_rate = sample_rate;
-    config.enable_aec = 1u;
-    config.enable_ns = 1u;
-    config.enable_agc = 1u;
-    config.enable_vad = 1u;
+    config.enable_aec = enable_aec;
+    config.enable_ns = enable_ns;
+    config.enable_agc = enable_agc;
+    config.enable_vad = enable_vad;
     config.aec_nlp_mode = AVP_AFE_3A_AEC_NLP_MODERATE;
     config.ns_policy = AVP_AFE_3A_NS_POLICY_MEDIUM;
     config.agc_mode = AVP_AFE_3A_AGC_MODE_ADAPTIVE_DIGITAL;
@@ -241,10 +246,14 @@ int main(int argc, char **argv)
 {
     uint32_t sample_rate = 16000u;
     uint32_t frame_count = 0u;
+    uint32_t enable_aec = 1u;
+    uint32_t enable_ns = 1u;
+    uint32_t enable_agc = 1u;
+    uint32_t enable_vad = 1u;
 
     avp_mem_init();
 
-    if (argc < 4 || argc > 6) {
+    if (argc < 4 || argc > 10) {
         print_usage(argv[0]);
         return 1;
     }
@@ -258,7 +267,11 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    if (argc >= 6 && parse_u32(argv[5], 0u, UINT32_MAX, &frame_count) != 0) {
+    if ((argc >= 6 && parse_u32(argv[5], 0u, UINT32_MAX, &frame_count) != 0) ||
+        (argc >= 7 && parse_u32(argv[6], 0u, 1u, &enable_aec) != 0) ||
+        (argc >= 8 && parse_u32(argv[7], 0u, 1u, &enable_ns) != 0) ||
+        (argc >= 9 && parse_u32(argv[8], 0u, 1u, &enable_agc) != 0) ||
+        (argc >= 10 && parse_u32(argv[9], 0u, 1u, &enable_vad) != 0)) {
         print_usage(argv[0]);
         return 1;
     }
@@ -269,5 +282,7 @@ int main(int argc, char **argv)
         return 1;
     }
 #endif
-    return run_demo(argv[1], argv[2], argv[3], sample_rate, frame_count);
+    return run_demo(argv[1], argv[2], argv[3], sample_rate, frame_count,
+                    (uint8_t)enable_aec, (uint8_t)enable_ns,
+                    (uint8_t)enable_agc, (uint8_t)enable_vad);
 }

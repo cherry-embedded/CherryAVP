@@ -4,6 +4,14 @@ const $ = id => document.getElementById(id);
 let chinese = false;
 try { chinese = localStorage.getItem('cherryavp.language') === 'zh-CN'; } catch {}
 const translations = {
+    'Correlation references (optional)':'相关性参考音轨（可选）',
+    'Use isolated tracks aligned with the microphone input. These files are only used for scoring.':'请使用与麦克风输入时间对齐的独立音轨，仅用于计算相关性。',
+    'Clean near-end speech':'干净近端语音', 'Isolated echo':'独立回声音轨', 'Test signal':'测试信号',
+    'CPU time':'CPU 耗时', 'Near-end correlation':'近端相关性', 'Echo correlation':'回声相关性',
+    'Aligned delay':'对齐延迟', 'Scored frames':'有效评估帧数',
+    'Browser estimates · CPU usage = processing time / audio duration. Near-end correlation is best near 1, echo correlation near 0.':'浏览器估算 · CPU 占用率 = 处理耗时 / 音频时长。近端相关性越接近 1 越好，回声相关性越接近 0 越好。',
+    '— indicates a missing reference or insufficient signal. Add isolated tracks under Correlation references.':'— 表示缺少参考音轨或有效信号不足，可在“相关性参考音轨”中添加独立音轨。',
+    'Scoring tracks must match the microphone length.':'评估音轨长度须与麦克风输入一致。',
     'Use matching mono S16LE PCM files. Each frame is 10 ms.':'请使用相同采样率的单声道小端有符号 16 位 PCM，每帧 10 ms。',
     'Echo cancellation':'回声消除', 'Delay (ms)':'延迟 (ms)', 'Noise suppression':'降噪', 'Automatic gain':'自动增益',
     'Near end · Microphone':'近端 · 麦克风', 'Far end · Playback reference':'远端 · 播放参考',
@@ -330,7 +338,7 @@ window.ondrop=e=>{
     e.preventDefault();
     const next = e.dataTransfer.files[0];
     if (!$('afe').hidden) {
-        if (next) selectAFE(e.target.closest('#farRow') ? 'far' : 'near', next);
+        if (next) selectAFE(['far','clean','echo'].find(side => e.target.closest('#'+side+'Row')) || 'near', next);
     } else if (!$('encoder').hidden) selectEncoder(next);
     else if (!$('resampler').hidden) selectResampler(next);
     else if ($('features').hidden) selectFile(next);
@@ -1086,6 +1094,11 @@ function resetAFE(error) {
 
 function previewAFE(side) {
     const audio = $(side+'Audio');
+    if (!audio) {
+        const track = afeSources[side];
+        bindText(side+'Name', () => track ? track.name || t('Test signal') : '—');
+        return;
+    }
     audio.pause();
     if (audio.src) URL.revokeObjectURL(audio.src);
     const pcm = afeSources[side];
@@ -1102,10 +1115,17 @@ function selectAFE(side, file) {
     resetAFE();
     // Never pair an imported recording with a synthetic reference.
     if (afeSources.near && !afeSources.near.name) {
-        afeSources.near = afeSources.far = null;
+        afeSources.near = afeSources.far = afeSources.clean = afeSources.echo = null;
+        previewAFE('clean');
+        previewAFE('echo');
         $('afeRate').disabled = false;
         previewAFE('near');
         previewAFE('far');
+    }
+    if (side === 'near' && afeSources.near) {
+        afeSources.clean = afeSources.echo = null;
+        previewAFE('clean');
+        previewAFE('echo');
     }
     afeSources[side] = file;
     previewAFE(side);
@@ -1120,22 +1140,30 @@ function loadAFEDemo() {
     }
     const yes = samples('yes'), no = samples('no'), noise = samples('noise');
     const near = new Int16Array(16000*6), far = new Int16Array(near.length);
+    const clean = new Int16Array(near.length), echo = new Int16Array(near.length);
     for (let i=0; i<near.length; i++) {
         const j = i%16000;
         far[i] = i<80000 ? 2*no[j] : 0;
         const speech = i>=32000 && i%32000<16000 ? yes[j]*0.45 : 0;
-        near[i] = speech + noise[j]*0.23 + (far[i-640] || 0)*0.55 + (far[i-1280] || 0)*0.2;
+        const reflected = (far[i-640] || 0)*0.55 + (far[i-1280] || 0)*0.2;
+        clean[i] = speech;
+        echo[i] = reflected;
+        near[i] = speech + noise[j]*0.23 + reflected;
     }
     $('afeRate').value = '16000';
     $('afeRate').disabled = true;
     $('afeDelay').value = '0';
     afeSources.near = new Blob([near]);
     afeSources.far = new Blob([far]);
+    afeSources.clean = new Blob([clean]);
+    afeSources.echo = new Blob([echo]);
+    previewAFE('clean');
+    previewAFE('echo');
     previewAFE('near');
     previewAFE('far');
 }
 
-for (const side of ['near','far']) {
+for (const side of ['near','far','clean','echo']) {
     const input = $(side+'File');
     $(side+'Open').onclick = () => input.click();
     input.onchange = () => {
@@ -1144,11 +1172,13 @@ for (const side of ['near','far']) {
     };
 }
 $('afeDemo').onclick = loadAFEDemo;
-$('farClear').onclick = () => {
-    resetAFE();
-    afeSources.far = null;
-    previewAFE('far');
-};
+for (const side of ['far','clean','echo']) {
+    $(side+'Clear').onclick = () => {
+        resetAFE();
+        afeSources[side] = null;
+        previewAFE(side);
+    };
+}
 $('afeInputs').oninput = e => {
     resetAFE();
     if (e.target === $('afeRate')) {
@@ -1159,25 +1189,33 @@ $('afeInputs').oninput = e => {
 $('afeRun').onclick = async () => {
     if (afeTask) return resetAFE('Cancelled');
     resetAFE();
-    const {near, far} = afeSources;
+    const {near, far, clean, echo} = afeSources;
     const rate = +$('afeRate').value;
     const aec = $('aec').checked;
     if (!near || near.size < rate/50 || (far && far.size < rate/50)) return resetAFE(afeInputError);
+    if ([clean,echo].some(track => track && track.size !== near.size))
+        return resetAFE('Scoring tracks must match the microphone length.');
     if (aec && !far) return resetAFE('Echo cancellation needs a far-end reference.');
     if (aec && !$('afeDelay').reportValidity()) return;
     const task = afeTask = new AbortController();
     bindText('afeRun', () => t('Cancel'));
     bindText('afeState', () => t('Processing audio…'));
     try {
-        const {pcm,frames,farFrames,voice,elapsed} = await audioJob({kind:'afe',near,far,rate,aec,
+        const {pcm,frames,farFrames,voice,elapsed,score} = await audioJob({kind:'afe',near,far,clean,echo,rate,aec,
             ns:$('ns').checked, agc:$('agc').checked, delay:aec ? +$('afeDelay').value : 0}, task.signal);
         task.signal.throwIfAborted();
         $('afePCM').href = URL.createObjectURL(pcm);
         $('afeWAV').href = URL.createObjectURL(makeWav(pcm,rate,1));
         $('afeAudio').src = $('afeWAV').href;
+        $('afeTime').textContent = elapsed.toFixed(2)+' ms';
+        $('afeUsage').textContent = (elapsed / (frames * 10) * 100).toFixed(2)+'%';
+        $('afeNear').textContent = score.near?.toFixed(5) ?? '—';
+        $('afeEcho').textContent = score.echo?.toFixed(5) ?? '—';
+        $('afeMissing').hidden = score.near != null && score.echo != null;
         bindText('afeStats', () => number(frames)+t(' frames')+' · '+(frames/100).toFixed(2)+' s · '+
-            t('Frames with reference')+' '+number(farFrames)+' · '+t('Voice frames')+' '+number(voice)+' · '+
-            t('Processing time')+' '+elapsed.toFixed(2)+' ms');
+            t('Frames with reference')+' '+number(farFrames)+' · '+t('Voice frames')+' '+number(voice)+
+            (score.lag == null ? '' : ' · '+t('Aligned delay')+' '+(score.lag*1000/rate).toFixed(2)+' ms · '+
+                t('Scored frames')+' '+number(score.frames)));
         $('afeResult').hidden = false;
         bindText('afeState', () => t('Processed'));
         bindText('afeRun', () => t('Run 3A'));

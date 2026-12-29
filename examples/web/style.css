@@ -200,3 +200,12 @@ th{background:#f5f6fb;font:600 13px Arial}
 #afeState.fail:before{background:currentColor}
 #afeResult a{color:#b52046;height:39px;border-color:var(--line)}
 #afeStats{font:13px monospace;color:var(--muted)}
+#afeRefs{border-top:1px solid var(--line);padding:14px 22px;color:var(--muted)}
+#afeRefs summary{cursor:pointer;font-weight:600}
+#afeRefs .row{padding:12px 0 0;border:none}
+#afeRefs .track b{font-size:14px;color:#1c2034}
+#afeMetrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:0 22px 14px}
+#afeMetrics .metric div{font-variant-numeric:tabular-nums;font-size:clamp(17px,3vw,25px)}
+#afeResult{padding-bottom:16px}
+.afeHint{font-size:13px;margin:0 22px;line-height:1.6}
+@media(max-width:740px){#afeMetrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 12px 12px}#afeMetrics .metric{padding:12px 9px}#afeRefs{padding:12px}.afeHint{margin:0 12px}}

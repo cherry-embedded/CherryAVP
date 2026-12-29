@@ -192,7 +192,83 @@ async function resample({pcm, rate, channels, bits, target, quality}) {
     }
 }
 
-async function processAFE({near, far, rate, aec, ns, agc, delay}) {
+// Measure pipeline latency independently of the scored recording. Otherwise
+// searching for the strongest match on the output would bias the correlation.
+function afeLatency(mod, rate, aec, ns, agc, delay, hasFar) {
+    const frame = rate / 100, frames = 100, length = frames * frame;
+    const ptr = mod._malloc(6 * length);
+    if (!ptr) throw Error('Allocation failed');
+    try {
+        const data = new Int16Array(mod.HEAPU8.buffer, ptr, 3 * length);
+        data.fill(0);
+        let seed = 123;
+        // Wait for AEC startup to finish before probing the steady-state path.
+        const start = frame * 70, end = start + 4 * frame;
+        for (let i=start; i<end; ++i) {
+            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+            data[i] = (seed >>> 17) - 16384;
+        }
+        if (mod._afe_process(ptr, ptr+2*length, ptr+4*length, frames, hasFar ? frames : 0,
+            rate, aec, ns, agc, delay) < 0) return null;
+        const samples = new Int16Array(mod.HEAPU8.buffer, ptr, 3 * length);
+        let lag = null, peak = 0;
+        for (let k=0; k<=10*frame; ++k) {
+            let dot = 0;
+            for (let i=start; i<end; ++i) dot += samples[i] * samples[2*length+i+k];
+            if (dot > peak) {
+                peak = dot;
+                lag = k;
+            }
+        }
+        return lag;
+    } finally {
+        mod._free(ptr);
+    }
+}
+
+async function scoreAFE(output, clean, echo, rate, lag) {
+    const frame = rate / 100;
+    const count = Math.floor((output.length - lag) / frame);
+    if (count <= 0) return {};
+    const mask = new Uint8Array(count).fill(1);
+    const tracks = [];
+    for (const [key, file] of [['near',clean], ['echo',echo]]) {
+        if (!file) continue;
+        const samples = new Int16Array(await file.slice(0, count * frame * 2).arrayBuffer());
+        const power = new Float64Array(count);
+        let peak = 0;
+        for (let f=0, i=0; f<count; ++f) {
+            let sum = 0;
+            for (let j=0; j<frame; ++j, ++i) sum += samples[i] * samples[i];
+            power[f] = sum;
+            peak = Math.max(peak, sum);
+        }
+        if (!peak) continue;
+        // With both references, measure only double talk (-30 dB per track).
+        for (let f=0; f<count; ++f) if (power[f] <= peak * 0.001) mask[f] = 0;
+        tracks.push({key, samples});
+    }
+    const frames = tracks.length ? mask.reduce((a,b) => a+b, 0) : 0;
+    const score = {lag, frames};
+    if (!frames) return score;
+    const n = frames * frame;
+    for (const {key, samples} of tracks) {
+        let x=0, y=0, xx=0, yy=0, xy=0;
+        for (let f=0; f<count; ++f) {
+            if (!mask[f]) continue;
+            for (let i=f*frame; i<(f+1)*frame; ++i) {
+                const a = samples[i], b = output[i+lag];
+                x += a; y += b; xx += a*a; yy += b*b; xy += a*b;
+            }
+        }
+        const vx = xx-x*x/n, vy = yy-y*y/n;
+        if (vx > 0 && vy > 0)
+            score[key] = Math.max(-1, Math.min(1, (xy-x*y/n) / Math.sqrt(vx*vy)));
+    }
+    return score;
+}
+
+async function processAFE({near, far, clean, echo, rate, aec, ns, agc, delay}) {
     const bytes = rate / 100 * 2; // 10 ms of mono S16LE
     const frames = Math.floor(near.size / bytes);
     const farFrames = Math.min(frames, Math.floor((far?.size || 0) / bytes));
@@ -211,7 +287,12 @@ async function processAFE({near, far, rate, aec, ns, agc, delay}) {
         const elapsed = performance.now() - start;
         if (voice < 0) throw Error('3A processing failed');
         const pcm = new Blob([mod.HEAPU8.subarray(output, output + size)]);
-        postMessage({pcm, frames, farFrames, elapsed, voice});
+        const lag = clean || echo ? afeLatency(mod, rate, aec, ns, agc, delay, farFrames > 0) : null;
+        // The bypass path after a short playback track has a different delay.
+        const scoredSamples = (aec ? farFrames : frames) * (bytes / 2);
+        const score = lag == null ? {} : await scoreAFE(
+            new Int16Array(mod.HEAPU8.buffer, output, scoredSamples), clean, echo, rate, lag);
+        postMessage({pcm, frames, farFrames, elapsed, voice, score});
     } finally {
         mod._free(input);
     }

@@ -87,7 +87,16 @@ if(CONFIG_CHERRYAVP_OPUS)
 endif()
 
 if(CONFIG_CHERRYAVP_AFE_3A)
-cherryavp_example(afe_3a_demo afe_3a_demo.c)
+    cherryavp_example(afe_3a_demo afe_3a_demo.c)
+    if(NOT CONFIG_CHERRYAVP_AFE_3A_AEC_FIXED AND CMAKE_SYSTEM_PROCESSOR MATCHES "(x86_64|AMD64|i.86)")
+        option(AFE_3A_DEMO_FORCE_C "Use the portable WebRTC AEC implementation" ON)
+        if(AFE_3A_DEMO_FORCE_C)
+            set_property(SOURCE
+                ${WEBRTC_DIR}/modules/audio_processing/aec/aec_core.c
+                ${WEBRTC_DIR}/modules/audio_processing/aec/aec_rdft.c
+                APPEND PROPERTY COMPILE_DEFINITIONS WEBRTC_AEC_FORCE_C)
+        endif()
+    endif()
 endif()
 
 if(CONFIG_CHERRYAVP_AE_SONIC)

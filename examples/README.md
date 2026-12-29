@@ -27,11 +27,60 @@ ffmpeg -hide_banner -y \
 运行 AFE 3A demo，输出处理后的 PCM：
 
 ```bash
-./avp_afe_3a_demo near.pcm far.pcm output.pcm 16000
+./afe_3a_demo near.pcm far.pcm output.pcm 16000 0 1 1 1 1
 ```
 
 `near.pcm` 是麦克风输入（jinitaimei 人声 + 440Hz 回声 + 粉红噪声），
 `far.pcm` 是扬声器参考信号，输出为 16-bit 单声道 PCM。
+
+### AEC + NS 双讲相关性测试
+
+在 CherryAVP 根目录运行以下命令，需要 Python 3 和 NumPy。浮点 AEC 示例在 x86 上默认使用通用 C 实现，便于检查嵌入式平台使用的处理路径。如需恢复 SSE2 自动检测，可在配置时指定 `-DAFE_3A_DEMO_FORCE_C=OFF`。两个示例均使用定点降噪 NSX。
+
+```bash
+cmake -S examples -B build-aec -DCMAKE_BUILD_TYPE=Release
+cmake --build build-aec --target afe_3a_demo
+cmake -S examples -B build-aecm -DCMAKE_BUILD_TYPE=Release -DCONFIG_CHERRYAVP_AFE_3A_AEC_FIXED=ON
+cmake --build build-aecm --target afe_3a_demo
+python3 examples/afe_3a_correlation.py build-aec/examples/afe_3a_demo build-aecm/examples/afe_3a_demo
+```
+
+帧数设为 0 时处理整个文件。后面四个开关依次控制 AEC、NS、AGC、VAD，1 开启，0 关闭，省略的开关默认开启。
+脚本传入 `16000 0 1 1 0 0`，仅开启 AEC 和 NS。
+比较同一算法优化前后的两个示例程序时，可加 `--check-identical` 检查两组完整输出 PCM 是否逐样本一致。
+
+脚本使用 `examples/files/testdata` 中的 yes 和 no 录音轮流充当近端与远端，叠加 20、29、43 ms 三路模拟回声及背景噪声。
+先用独立的近端语音估计处理延迟，再对齐输出。跳过 3 秒远端单讲后，在 8 秒双讲中选取近端和模拟回声的帧功率均高于各自峰值功率 −30 dB 的 10 ms 帧，拼接后计算 Pearson 相关系数。
+
+- `near` 越接近 1，输出与干净近端语音的波形越相似。
+- `echo` 的绝对值越小，输出与已知模拟回声的线性相关性越弱。该指标不能直接表示回声衰减量。
+
+### 与 SpeexDSP 对比
+
+`afe_speex_compare.c` 仅用于主机对比测试，需要包含 MDF、预处理和 KISS FFT 的完整 SpeexDSP 源码。
+以下 Bash 命令使用 Bouffalo SDK 的 `components/multimedia/speexdsp` 目录，先将 `BOUFFALO_SDK` 指向 SDK 根目录。
+
+```bash
+src="$BOUFFALO_SDK/components/multimedia/speexdsp"
+for type in fixed float; do
+    flags=(-DFLOATING_POINT)
+    if [ "$type" = fixed ]; then
+        flags=(-DFIXED_POINT -DDISABLE_FLOAT_API -DDB_DOWN_441_PATCH)
+    fi
+    for ms in 128 50; do
+        gcc -O3 -DNDEBUG -fno-builtin -fomit-frame-pointer -DUSE_KISS_FFT "${flags[@]}" \
+            -DSPEEX_TAIL_MS="$ms" -I"$src/include" -I"$src/include/speex" \
+            examples/afe_speex_compare.c "$src"/src/{mdf,preprocess,fftwrap,filterbank,kiss_fft,kiss_fftr}.c \
+            -lm -o "build-aec/speex-$type-$ms"
+    done
+done
+python3 examples/afe_3a_correlation.py --repeat 12 build-aec/examples/afe_3a_demo \
+    build-aecm/examples/afe_3a_demo build-aec/speex-{fixed,float}-{128,50}
+```
+
+SpeexDSP 使用 160 点一帧，预处理器关联回声消除器，保留默认降噪参数，关闭 AGC 和 VAD。
+128 ms 沿用 SDK `testecho.c` 的滤波时长，按 10 ms 帧向上取整为 130 ms。50 ms 用于接近 CherryAVP 浮点 AEC 默认的 48 ms 滤波时长。
+`--repeat 12` 在相关性测试后，轮换程序顺序，每组录音各运行 12 次，汇总 24 次处理 12 秒音频的 CPU 时间中位数和四分位区间。计时排除初始化和文件读写。
 
 ## PCM WAV
 
