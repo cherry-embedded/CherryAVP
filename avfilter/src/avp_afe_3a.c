@@ -43,21 +43,9 @@ struct avp_afe_3a {
     void *agc;
     VadInst *vad;
 
-    int16_t *near_bands_i16[AVP_AFE_3A_MAX_BANDS];
-    int16_t *far_bands_i16[AVP_AFE_3A_MAX_BANDS];
-    int16_t *pcm_bands_i16[AVP_AFE_3A_MAX_BANDS];
-    int16_t *ns_bands_i16[AVP_AFE_3A_MAX_BANDS];
-    int16_t *agc_bands_i16[AVP_AFE_3A_MAX_BANDS];
-
+    int16_t *qmf_buffer;
 #if defined(AVP_AFE_3A_FLOAT_BANDS)
-    float *near_bands_f[AVP_AFE_3A_MAX_BANDS];
-#endif
-#if !defined(CONFIG_CHERRYAVP_AFE_3A_AEC_FIXED)
-    float *far_band0_f;
-    float *aec_bands_f[AVP_AFE_3A_MAX_BANDS];
-#endif
-#if !defined(CONFIG_CHERRYAVP_AFE_3A_NS_FIXED)
-    float *ns_bands_f[AVP_AFE_3A_MAX_BANDS];
+    float *bands_f[AVP_AFE_3A_MAX_BANDS];
 #endif
 
     int32_t qmf_near_analysis_state1[6];
@@ -111,32 +99,6 @@ static int avp_afe_3a_valid_bool(uint8_t value)
     return value == 0u || value == 1u;
 }
 
-static void avp_afe_3a_free_band_i16(int16_t **bands, uint32_t count)
-{
-    uint32_t i;
-
-    for (i = 0u; i < count; i++) {
-        if (bands[i] != NULL) {
-            avp_free(bands[i]);
-        }
-        bands[i] = NULL;
-    }
-}
-
-#if defined(AVP_AFE_3A_FLOAT_BANDS)
-static void avp_afe_3a_free_band_f(float **bands, uint32_t count)
-{
-    uint32_t i;
-
-    for (i = 0u; i < count; i++) {
-        if (bands[i] != NULL) {
-            avp_free(bands[i]);
-        }
-        bands[i] = NULL;
-    }
-}
-#endif
-
 static void avp_afe_3a_free(avp_afe_3a_t *ctx)
 {
     if (ctx == NULL) {
@@ -164,25 +126,14 @@ static void avp_afe_3a_free(avp_afe_3a_t *ctx)
         WebRtcVad_Free(ctx->vad);
     }
 
-    avp_afe_3a_free_band_i16(ctx->near_bands_i16, AVP_AFE_3A_MAX_BANDS);
-    avp_afe_3a_free_band_i16(ctx->far_bands_i16, AVP_AFE_3A_MAX_BANDS);
-    avp_afe_3a_free_band_i16(ctx->pcm_bands_i16, AVP_AFE_3A_MAX_BANDS);
-    avp_afe_3a_free_band_i16(ctx->ns_bands_i16, AVP_AFE_3A_MAX_BANDS);
-    avp_afe_3a_free_band_i16(ctx->agc_bands_i16, AVP_AFE_3A_MAX_BANDS);
-
-#if defined(AVP_AFE_3A_FLOAT_BANDS)
-    avp_afe_3a_free_band_f(ctx->near_bands_f, AVP_AFE_3A_MAX_BANDS);
-#endif
-#if !defined(CONFIG_CHERRYAVP_AFE_3A_AEC_FIXED)
-    if (ctx->far_band0_f != NULL) {
-        avp_free(ctx->far_band0_f);
+    if (ctx->qmf_buffer != NULL) {
+        avp_free(ctx->qmf_buffer);
     }
-    avp_afe_3a_free_band_f(ctx->aec_bands_f, AVP_AFE_3A_MAX_BANDS);
+#if defined(AVP_AFE_3A_FLOAT_BANDS)
+    if (ctx->bands_f[0] != NULL) {
+        avp_free(ctx->bands_f[0]);
+    }
 #endif
-#if !defined(CONFIG_CHERRYAVP_AFE_3A_NS_FIXED)
-    avp_afe_3a_free_band_f(ctx->ns_bands_f, AVP_AFE_3A_MAX_BANDS);
-#endif
-
     if (ctx->ns_noise_estimate != NULL) {
         avp_free(ctx->ns_noise_estimate);
     }
@@ -191,56 +142,24 @@ static void avp_afe_3a_free(avp_afe_3a_t *ctx)
 
 static avp_status_t avp_afe_3a_alloc_bands(avp_afe_3a_t *ctx)
 {
-    uint32_t i;
-
-#if !defined(CONFIG_CHERRYAVP_AFE_3A_AEC_FIXED)
-    ctx->far_band0_f = (float *)avp_malloc((size_t)ctx->band_samples * sizeof(float));
-    if (!ctx->far_band0_f) {
+    if (ctx->num_bands > 1u) {
+        ctx->qmf_buffer = (int16_t *)avp_malloc(ctx->frame_samples * sizeof(int16_t));
+        if (ctx->qmf_buffer == NULL) {
+            return AVP_ENOMEM;
+        }
+    }
+#if defined(AVP_AFE_3A_FLOAT_BANDS)
+    ctx->bands_f[0] = (float *)avp_malloc(ctx->frame_samples * sizeof(float));
+    if (ctx->bands_f[0] == NULL) {
         return AVP_ENOMEM;
+    }
+    if (ctx->num_bands > 1u) {
+        ctx->bands_f[1] = ctx->bands_f[0] + ctx->band_samples;
     }
 #endif
     ctx->ns_noise_estimate = (float *)avp_malloc(ctx->ns_num_freq * sizeof(float));
-
     if (ctx->ns_noise_estimate == NULL) {
         return AVP_ENOMEM;
-    }
-
-    for (i = 0u; i < ctx->num_bands; i++) {
-        int alloc_failed;
-
-        ctx->near_bands_i16[i] = (int16_t *)avp_malloc((size_t)ctx->band_samples * sizeof(int16_t));
-        ctx->far_bands_i16[i] = (int16_t *)avp_malloc((size_t)ctx->band_samples * sizeof(int16_t));
-        ctx->pcm_bands_i16[i] = (int16_t *)avp_malloc((size_t)ctx->band_samples * sizeof(int16_t));
-        ctx->ns_bands_i16[i] = (int16_t *)avp_malloc((size_t)ctx->band_samples * sizeof(int16_t));
-        ctx->agc_bands_i16[i] = (int16_t *)avp_malloc((size_t)ctx->band_samples * sizeof(int16_t));
-#if defined(AVP_AFE_3A_FLOAT_BANDS)
-        ctx->near_bands_f[i] = (float *)avp_malloc((size_t)ctx->band_samples * sizeof(float));
-#endif
-#if !defined(CONFIG_CHERRYAVP_AFE_3A_AEC_FIXED)
-        ctx->aec_bands_f[i] = (float *)avp_malloc((size_t)ctx->band_samples * sizeof(float));
-#endif
-#if !defined(CONFIG_CHERRYAVP_AFE_3A_NS_FIXED)
-        ctx->ns_bands_f[i] = (float *)avp_malloc((size_t)ctx->band_samples * sizeof(float));
-#endif
-
-        alloc_failed = ctx->near_bands_i16[i] == NULL ||
-                       ctx->far_bands_i16[i] == NULL ||
-                       ctx->pcm_bands_i16[i] == NULL ||
-                       ctx->ns_bands_i16[i] == NULL ||
-                       ctx->agc_bands_i16[i] == NULL;
-#if defined(AVP_AFE_3A_FLOAT_BANDS)
-        alloc_failed = alloc_failed || ctx->near_bands_f[i] == NULL;
-#endif
-#if !defined(CONFIG_CHERRYAVP_AFE_3A_AEC_FIXED)
-        alloc_failed = alloc_failed || ctx->aec_bands_f[i] == NULL;
-#endif
-#if !defined(CONFIG_CHERRYAVP_AFE_3A_NS_FIXED)
-        alloc_failed = alloc_failed || ctx->ns_bands_f[i] == NULL;
-#endif
-
-        if (alloc_failed) {
-            return AVP_ENOMEM;
-        }
     }
 
     return AVP_OK;
@@ -640,78 +559,51 @@ static void avp_afe_3a_s16_to_float(const int16_t *in, float *out, uint32_t samp
 static void avp_afe_3a_float_to_s16(const float *in, int16_t *out, uint32_t samples)
 {
     uint32_t i;
-    float value;
 
+    /* WebRTC AEC and NS already saturate both output bands to the S16 range. */
     for (i = 0u; i < samples; i++) {
-        value = in[i];
-        if (value >= 32767.0f) {
-            out[i] = INT16_MAX;
-        } else if (value <= -32768.0f) {
-            out[i] = INT16_MIN;
-        } else {
-            out[i] = (int16_t)(value > 0.0f ? value + 0.5f : value - 0.5f);
+        float value = in[i];
+
+        out[i] = (int16_t)(value + (value > 0.0f ? 0.5f : -0.5f));
+    }
+}
+#endif
+
+static avp_status_t avp_afe_3a_buffer_farend(avp_afe_3a_t *ctx, const int16_t *far_in)
+{
+    if (ctx->num_bands > 1u) {
+        WebRtcSpl_AnalysisQMF(far_in, ctx->frame_samples, ctx->qmf_buffer,
+                              ctx->qmf_buffer + ctx->band_samples,
+                              ctx->qmf_far_analysis_state1, ctx->qmf_far_analysis_state2);
+        far_in = ctx->qmf_buffer;
+    }
+
+    if (ctx->config.enable_agc && WebRtcAgc_AddFarend(ctx->agc, far_in, ctx->band_samples) != 0) {
+        return AVP_EINVAL;
+    }
+    if (ctx->config.enable_aec) {
+#if defined(CONFIG_CHERRYAVP_AFE_3A_AEC_FIXED)
+        if (WebRtcAecm_BufferFarend(ctx->aec, far_in, ctx->band_samples) != 0) {
+            return AVP_EINVAL;
         }
-    }
-}
+#else
+        int ret;
+
+        avp_afe_3a_s16_to_float(far_in, ctx->bands_f[0], ctx->band_samples);
+        ret = WebRtcAec_BufferFarend(ctx->aec, ctx->bands_f[0], ctx->band_samples);
+        if (ret != 0 && ret != AEC_BAD_PARAMETER_WARNING) {
+            return AVP_EINVAL;
+        }
 #endif
-
-static void avp_afe_3a_split_full_to_i16_bands(avp_afe_3a_t *ctx,
-                                               const int16_t *full,
-                                               int16_t **bands,
-                                               int32_t *state1,
-                                               int32_t *state2)
-{
-    if (ctx->num_bands == 1u) {
-        memcpy(bands[0], full, (size_t)ctx->frame_samples * sizeof(int16_t));
-        return;
     }
 
-    WebRtcSpl_AnalysisQMF(full, (size_t)ctx->frame_samples,
-                          bands[0], bands[1], state1, state2);
+    return AVP_OK;
 }
-
-static void avp_afe_3a_merge_i16_bands_to_full(avp_afe_3a_t *ctx,
-                                               int16_t *const *bands,
-                                               int16_t *full)
-{
-    if (ctx->num_bands == 1u) {
-        memcpy(full, bands[0], (size_t)ctx->frame_samples * sizeof(int16_t));
-        return;
-    }
-
-    WebRtcSpl_SynthesisQMF(bands[0], bands[1], (size_t)ctx->band_samples,
-                           full, ctx->qmf_near_synthesis_state1,
-                           ctx->qmf_near_synthesis_state2);
-}
-
-#if defined(AVP_AFE_3A_FLOAT_BANDS)
-static void avp_afe_3a_i16_bands_to_float(avp_afe_3a_t *ctx,
-                                          int16_t *const *i16_bands,
-                                          float *const *float_bands)
-{
-    uint32_t band;
-
-    for (band = 0u; band < ctx->num_bands; band++) {
-        avp_afe_3a_s16_to_float(i16_bands[band], float_bands[band], ctx->band_samples);
-    }
-}
-
-static void avp_afe_3a_float_bands_to_i16(avp_afe_3a_t *ctx,
-                                          float *const *float_bands,
-                                          int16_t *const *i16_bands)
-{
-    uint32_t band;
-
-    for (band = 0u; band < ctx->num_bands; band++) {
-        avp_afe_3a_float_to_s16(float_bands[band], i16_bands[band], ctx->band_samples);
-    }
-}
-#endif
 
 static const int16_t avp_afe_3a_hpf_coeffs_8k[5] = { 3798, -7596, 3798, 7807, -3733 };
 static const int16_t avp_afe_3a_hpf_coeffs[5] = { 4012, -8024, 4012, 8002, -3913 };
 
-static void avp_afe_3a_high_pass_filter(avp_afe_3a_t *ctx, int16_t *data)
+static void avp_afe_3a_high_pass_filter(avp_afe_3a_t *ctx, const int16_t *in, int16_t *out)
 {
     const int16_t *ba;
     int16_t *x;
@@ -731,12 +623,12 @@ static void avp_afe_3a_high_pass_filter(avp_afe_3a_t *ctx, int16_t *data)
         tmp += y[0] * ba[3];
         tmp += y[2] * ba[4];
         tmp <<= 1;
-        tmp += data[i] * ba[0];
+        tmp += in[i] * ba[0];
         tmp += x[0] * ba[1];
         tmp += x[1] * ba[2];
 
         x[1] = x[0];
-        x[0] = data[i];
+        x[0] = in[i];
 
         y[2] = y[0];
         y[3] = y[1];
@@ -745,7 +637,7 @@ static void avp_afe_3a_high_pass_filter(avp_afe_3a_t *ctx, int16_t *data)
 
         tmp += 2048;
         tmp = WEBRTC_SPL_SAT(134217727, tmp, -134217728);
-        data[i] = (int16_t)(tmp >> 12);
+        out[i] = (int16_t)(tmp >> 12);
     }
 }
 
@@ -756,11 +648,13 @@ avp_status_t avp_afe_3a_process(avp_afe_3a_t *handle,
                                 int *vad)
 {
 #if defined(AVP_AFE_3A_FLOAT_BANDS)
-    float **process_bands_f = NULL;
+    int use_float = 0;
+    uint32_t band;
 #endif
-    int16_t **process_bands_i16;
+    int16_t *bands[AVP_AFE_3A_MAX_BANDS] = { near_out, NULL };
+    const int16_t *input[AVP_AFE_3A_MAX_BANDS] = { near_in, NULL };
     int vad_result = -1;
-    int has_far = far_in != NULL;
+    int run_aec;
     int32_t agc_level_in;
     int32_t agc_level_out;
 
@@ -768,38 +662,41 @@ avp_status_t avp_afe_3a_process(avp_afe_3a_t *handle,
         return AVP_EINVAL;
     }
 
+    run_aec = handle->config.enable_aec && far_in != NULL;
     agc_level_in = handle->agc_mic_level;
     agc_level_out = agc_level_in;
     handle->last_echo_status = 0;
     handle->last_agc_saturation = 0;
 
-    if (has_far &&
-        (handle->config.enable_aec != 0u || handle->config.enable_agc != 0u)) {
-        avp_afe_3a_split_full_to_i16_bands(handle, far_in,
-                                           handle->far_bands_i16,
-                                           handle->qmf_far_analysis_state1,
-                                           handle->qmf_far_analysis_state2);
-    }
-
-    avp_afe_3a_split_full_to_i16_bands(handle, near_in,
-                                       handle->near_bands_i16,
-                                       handle->qmf_near_analysis_state1,
-                                       handle->qmf_near_analysis_state2);
-
-    if (handle->config.enable_hpf != 0u) {
-        avp_afe_3a_high_pass_filter(handle, handle->near_bands_i16[0]);
-    }
-
-    if (handle->config.enable_agc != 0u) {
-        if (has_far) {
-            (void)WebRtcAgc_AddFarend(handle->agc,
-                                      handle->far_bands_i16[0],
-                                      (size_t)handle->band_samples);
+    /* Consume the reference before reusing the QMF and float buffers. */
+    if (far_in != NULL && (handle->config.enable_aec || handle->config.enable_agc)) {
+        if (avp_afe_3a_buffer_farend(handle, far_in) != AVP_OK) {
+            return AVP_EINVAL;
         }
+    }
 
+    if (handle->num_bands > 1u) {
+        bands[0] = handle->qmf_buffer;
+        bands[1] = bands[0] + handle->band_samples;
+        WebRtcSpl_AnalysisQMF(near_in, handle->frame_samples, bands[0], bands[1],
+                              handle->qmf_near_analysis_state1, handle->qmf_near_analysis_state2);
+        input[0] = bands[0];
+        input[1] = bands[1];
+    }
+    if (handle->config.enable_hpf) {
+        avp_afe_3a_high_pass_filter(handle, input[0], bands[0]);
+        input[0] = bands[0];
+    }
+
+    if (handle->config.enable_agc) {
+        /* VirtualMic and AddMic require writable input. */
+        if (input[0] != bands[0] && handle->config.agc_mode != AVP_AFE_3A_AGC_MODE_FIXED_DIGITAL) {
+            memcpy(bands[0], input[0], handle->band_samples * sizeof(int16_t));
+            input[0] = bands[0];
+        }
         if (handle->config.agc_mode == AVP_AFE_3A_AGC_MODE_ADAPTIVE_DIGITAL) {
             if (WebRtcAgc_VirtualMic(handle->agc,
-                                     handle->near_bands_i16,
+                                     bands,
                                      handle->num_bands,
                                      handle->band_samples,
                                      handle->analog_capture_level,
@@ -811,7 +708,7 @@ avp_status_t avp_afe_3a_process(avp_afe_3a_t *handle,
             agc_level_in = handle->analog_capture_level;
             agc_level_out = agc_level_in;
             if (WebRtcAgc_AddMic(handle->agc,
-                                 handle->near_bands_i16,
+                                 bands,
                                  handle->num_bands,
                                  handle->band_samples) != 0) {
                 return AVP_EINVAL;
@@ -820,84 +717,70 @@ avp_status_t avp_afe_3a_process(avp_afe_3a_t *handle,
         handle->agc_mic_level = agc_level_in;
     }
 
-    process_bands_i16 = handle->near_bands_i16;
+#if !defined(CONFIG_CHERRYAVP_AFE_3A_AEC_FIXED)
+    use_float = run_aec;
+#endif
+#if !defined(CONFIG_CHERRYAVP_AFE_3A_NS_FIXED)
+    use_float = use_float || handle->config.enable_ns;
+#endif
+#if defined(AVP_AFE_3A_FLOAT_BANDS)
+    if (use_float) {
+        for (band = 0u; band < handle->num_bands; band++) {
+            avp_afe_3a_s16_to_float(input[band], handle->bands_f[band], handle->band_samples);
+        }
+    }
+#endif
 #if !defined(CONFIG_CHERRYAVP_AFE_3A_NS_FIXED)
     if (handle->config.enable_ns) {
-        process_bands_f = handle->near_bands_f;
-        avp_afe_3a_i16_bands_to_float(handle, process_bands_i16, process_bands_f);
-        WebRtcNs_Analyze(handle->ns, process_bands_f[0]);
+        WebRtcNs_Analyze(handle->ns, handle->bands_f[0]);
     }
 #endif
 
-    if (handle->config.enable_aec && has_far) {
-        int aec_ret;
+    if (run_aec) {
+        int ret;
 
 #if defined(CONFIG_CHERRYAVP_AFE_3A_AEC_FIXED)
-        aec_ret = WebRtcAecm_BufferFarend(handle->aec, handle->far_bands_i16[0],
-                                          handle->band_samples);
-        if (aec_ret != 0) {
+        ret = WebRtcAecm_Process(handle->aec, input[0], NULL, bands[0],
+                                 handle->band_samples, handle->config.stream_delay_ms);
+        if (ret != 0 && ret != AECM_BAD_PARAMETER_WARNING) {
             return AVP_EINVAL;
         }
-        aec_ret = WebRtcAecm_Process(handle->aec, handle->near_bands_i16[0], NULL,
-                                     handle->pcm_bands_i16[0], handle->band_samples,
-                                     handle->config.stream_delay_ms);
-        if (aec_ret != 0 && aec_ret != AECM_BAD_PARAMETER_WARNING) {
-            return AVP_EINVAL;
-        }
-        process_bands_i16 = handle->pcm_bands_i16;
+        input[0] = bands[0];
 #if !defined(CONFIG_CHERRYAVP_AFE_3A_NS_FIXED)
+        /* NS analyzes the original signal and processes the AECM output. */
         if (handle->config.enable_ns) {
-            avp_afe_3a_i16_bands_to_float(handle, process_bands_i16, process_bands_f);
+            avp_afe_3a_s16_to_float(input[0], handle->bands_f[0], handle->band_samples);
         }
 #endif
 #else
-        if (!process_bands_f) {
-            avp_afe_3a_i16_bands_to_float(handle, process_bands_i16, handle->near_bands_f);
-        }
-        avp_afe_3a_s16_to_float(handle->far_bands_i16[0],
-                                handle->far_band0_f,
-                                handle->band_samples);
-
-        aec_ret = WebRtcAec_BufferFarend(handle->aec, handle->far_band0_f,
-                                         (size_t)handle->band_samples);
-        if (aec_ret != 0 && aec_ret != AEC_BAD_PARAMETER_WARNING) {
+        ret = WebRtcAec_Process(handle->aec, (const float *const *)handle->bands_f,
+                                handle->num_bands, handle->bands_f, handle->band_samples,
+                                handle->config.stream_delay_ms, handle->stream_drift_samples);
+        if (ret != 0 && ret != AEC_BAD_PARAMETER_WARNING) {
             return AVP_EINVAL;
         }
-
-        aec_ret = WebRtcAec_Process(handle->aec,
-                                    (const float *const *)handle->near_bands_f,
-                                    handle->num_bands,
-                                    handle->aec_bands_f,
-                                    handle->band_samples,
-                                    handle->config.stream_delay_ms,
-                                    handle->stream_drift_samples);
-        if (aec_ret != 0 && aec_ret != AEC_BAD_PARAMETER_WARNING) {
-            return AVP_EINVAL;
-        }
-
         (void)WebRtcAec_get_echo_status(handle->aec, &handle->last_echo_status);
-        process_bands_f = handle->aec_bands_f;
 #endif
     }
 
 #if !defined(CONFIG_CHERRYAVP_AFE_3A_NS_FIXED)
     if (handle->config.enable_ns) {
-        WebRtcNs_Process(handle->ns, (const float *const *)process_bands_f,
-                         handle->num_bands, handle->ns_bands_f);
-        process_bands_f = handle->ns_bands_f;
+        WebRtcNs_Process(handle->ns, (const float *const *)handle->bands_f,
+                         handle->num_bands, handle->bands_f);
     }
 #endif
 #if defined(AVP_AFE_3A_FLOAT_BANDS)
-    if (process_bands_f) {
-        avp_afe_3a_float_bands_to_i16(handle, process_bands_f, handle->pcm_bands_i16);
-        process_bands_i16 = handle->pcm_bands_i16;
+    if (use_float) {
+        for (band = 0u; band < handle->num_bands; band++) {
+            avp_afe_3a_float_to_s16(handle->bands_f[band], bands[band], handle->band_samples);
+        }
+        input[0] = bands[0];
     }
 #endif
 #if defined(CONFIG_CHERRYAVP_AFE_3A_NS_FIXED)
     if (handle->config.enable_ns) {
-        WebRtcNsx_Process(handle->ns, (const int16_t *const *)process_bands_i16,
-                          (int)handle->num_bands, handle->ns_bands_i16);
-        process_bands_i16 = handle->ns_bands_i16;
+        WebRtcNsx_Process(handle->ns, input, (int)handle->num_bands, bands);
+        input[0] = bands[0];
     }
 #endif
 
@@ -906,7 +789,7 @@ avp_status_t avp_afe_3a_process(avp_afe_3a_t *handle,
                                        handle->sample_rate == 32000u ?
                                            16000 :
                                            (int)handle->sample_rate,
-                                       process_bands_i16[0],
+                                       input[0],
                                        (size_t)handle->band_samples);
         if (vad_result < 0) {
             vad_result = -1;
@@ -921,10 +804,10 @@ avp_status_t avp_afe_3a_process(avp_afe_3a_t *handle,
         uint8_t saturation_warning = 0;
 
         if (WebRtcAgc_Process(handle->agc,
-                              (const int16_t *const *)process_bands_i16,
+                              input,
                               handle->num_bands,
                               handle->band_samples,
-                              handle->agc_bands_i16,
+                              bands,
                               agc_level_in,
                               &agc_level_out,
                               (int16_t)handle->last_echo_status,
@@ -939,11 +822,15 @@ avp_status_t avp_afe_3a_process(avp_afe_3a_t *handle,
         if (saturation_warning != 0) {
             handle->last_agc_saturation = 1;
         }
-        process_bands_i16 = handle->agc_bands_i16;
+        input[0] = bands[0];
     }
 
-    avp_afe_3a_merge_i16_bands_to_full(handle, process_bands_i16,
-                                       near_out);
+    if (handle->num_bands > 1u) {
+        WebRtcSpl_SynthesisQMF(bands[0], bands[1], handle->band_samples, near_out,
+                               handle->qmf_near_synthesis_state1, handle->qmf_near_synthesis_state2);
+    } else if (input[0] != near_out) {
+        memcpy(near_out, input[0], handle->frame_samples * sizeof(int16_t));
+    }
     return AVP_OK;
 }
 
