@@ -44,7 +44,7 @@ static const int kDelayMetricsAggregationWindow = 1250;  // 5 seconds at 16 kHz.
 
 // Quantities to control H band scaling for SWB input
 static const float cnScaleHband =
-    (float)0.4;  // scale for comfort noise in H band
+    0.4f;  // scale for comfort noise in H band
 // Initial bin for averaging nlp gain in low band
 static const int freqAvgIc = PART_LEN / 2;
 
@@ -435,7 +435,7 @@ static void SubbandCoherence(AecCore* aec,
 static void GetHighbandGain(const float* lambda, float* nlpGainHband) {
   int i;
 
-  *nlpGainHband = (float)0.0;
+  *nlpGainHband = 0.0f;
   for (i = freqAvgIc; i < PART_LEN1 - 1; i++) {
     *nlpGainHband += lambda[i];
   }
@@ -483,8 +483,8 @@ static void ComfortNoise(AecCore* aec,
 
   // For H band comfort noise
   // TODO: don't compute noise and "tmp" twice. Use the previous results.
-  noiseAvg = 0.0;
-  tmpAvg = 0.0;
+  noiseAvg = 0.0f;
+  tmpAvg = 0.0f;
   num = 0;
   if (aec->num_bands > 1) {
     // average noise scale
@@ -515,8 +515,8 @@ static void ComfortNoise(AecCore* aec,
       tmp = pi2 * rand[i - 1];
 
       // Use average noise for H band
-      u[0][i] = noiseAvg * (float)cos(tmp);
-      u[1][i] = -noiseAvg * (float)sin(tmp);
+      u[0][i] = noiseAvg * cosf(tmp);
+      u[1][i] = -noiseAvg * sinf(tmp);
     }
     u[1][PART_LEN] = 0;
 
@@ -640,10 +640,9 @@ static void UpdateMetrics(AecCore* aec) {
       echo = aec->nearlevel.averagelevel - safety * aec->nearlevel.minlevel;
 
       // ERL
-      dtmp = 10 * (float)log10(aec->farlevel.averagelevel /
-                                   aec->nearlevel.averagelevel +
-                               1e-10f);
-      dtmp2 = 10 * (float)log10(aec->farlevel.averagelevel / echo + 1e-10f);
+      dtmp = 10.0f * log10f(aec->farlevel.averagelevel /
+                            aec->nearlevel.averagelevel + 1e-10f);
+      dtmp2 = 10.0f * log10f(aec->farlevel.averagelevel / echo + 1e-10f);
 
       aec->erl.instant = dtmp;
       if (dtmp > aec->erl.max) {
@@ -666,14 +665,14 @@ static void UpdateMetrics(AecCore* aec) {
       }
 
       // A_NLP
-      dtmp = 10 * (float)log10(aec->nearlevel.averagelevel /
-          aec->linoutlevel.averagelevel + 1e-10f);
+      dtmp = 10.0f * log10f(aec->nearlevel.averagelevel /
+                            aec->linoutlevel.averagelevel + 1e-10f);
 
       // subtract noise power
       suppressedEcho = aec->linoutlevel.averagelevel -
           safety * aec->linoutlevel.minlevel;
 
-      dtmp2 = 10 * (float)log10(echo / suppressedEcho + 1e-10f);
+      dtmp2 = 10.0f * log10f(echo / suppressedEcho + 1e-10f);
 
       aec->aNlp.instant = dtmp2;
       if (dtmp > aec->aNlp.max) {
@@ -701,10 +700,9 @@ static void UpdateMetrics(AecCore* aec) {
       suppressedEcho = 2 * (aec->nlpoutlevel.averagelevel -
                             safety * aec->nlpoutlevel.minlevel);
 
-      dtmp = 10 * (float)log10(aec->nearlevel.averagelevel /
-                                   (2 * aec->nlpoutlevel.averagelevel) +
-                               1e-10f);
-      dtmp2 = 10 * (float)log10(echo / suppressedEcho + 1e-10f);
+      dtmp = 10.0f * log10f(aec->nearlevel.averagelevel /
+                            (2 * aec->nlpoutlevel.averagelevel) + 1e-10f);
+      dtmp2 = 10.0f * log10f(echo / suppressedEcho + 1e-10f);
 
       dtmp = dtmp2;
       aec->erle.instant = dtmp;

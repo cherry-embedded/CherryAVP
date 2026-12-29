@@ -65,9 +65,9 @@ static void set_feature_extraction_parameters(NoiseSuppressionC* self) {
 
   // Criteria of weight of histogram peak to accept/reject feature.
   self->featureExtractionParams.thresWeightSpecFlat =
-      (int)(0.3 * (self->modelUpdatePars[1]));  // For spectral flatness.
+      (int)(0.3f * (self->modelUpdatePars[1]));  // For spectral flatness.
   self->featureExtractionParams.thresWeightSpecDiff =
-      (int)(0.3 * (self->modelUpdatePars[1]));  // For spectral difference.
+      (int)(0.3f * (self->modelUpdatePars[1]));  // For spectral difference.
 }
 
 // Initialize state.
@@ -120,7 +120,7 @@ int WebRtcNs_InitCore(NoiseSuppressionC* self, uint32_t fs) {
 
   for (i = 0; i < SIMULT; i++) {
     self->counter[i] =
-        (int)floor((float)(END_STARTUP_LONG * (i + 1)) / (float)SIMULT);
+        (int)floorf((float)(END_STARTUP_LONG * (i + 1)) / (float)SIMULT);
   }
 
   self->updates = 0;
@@ -198,11 +198,11 @@ int WebRtcNs_InitCore(NoiseSuppressionC* self, uint32_t fs) {
   // Counter if the feature thresholds are updated during the sequence.
   self->modelUpdatePars[3] = self->modelUpdatePars[1];
 
-  self->signalEnergy = 0.0;
-  self->sumMagn = 0.0;
-  self->whiteNoiseLevel = 0.0;
-  self->pinkNoiseNumerator = 0.0;
-  self->pinkNoiseExp = 0.0;
+  self->signalEnergy = 0.0f;
+  self->sumMagn = 0.0f;
+  self->whiteNoiseLevel = 0.0f;
+  self->pinkNoiseNumerator = 0.0f;
+  self->pinkNoiseExp = 0.0f;
 
   set_feature_extraction_parameters(self);
 
@@ -231,7 +231,7 @@ static void NoiseEstimation(NoiseSuppressionC* self,
     // newquantest(...)
     for (i = 0; i < self->magnLen; i++) {
       // Compute delta.
-      if (self->density[offset + i] > 1.0) {
+      if (self->density[offset + i] > 1.0f) {
         delta = FACTOR * 1.f / self->density[offset + i];
       } else {
         delta = FACTOR;
@@ -306,7 +306,7 @@ static void FeatureParameterExtraction(NoiseSuppressionC* self, int flag) {
     // LRT
     if ((self->featureData[3] <
          HIST_PAR_EST * self->featureExtractionParams.binSizeLrt) &&
-        (self->featureData[3] >= 0.0)) {
+        (self->featureData[3] >= 0.0f)) {
       i = (int)(self->featureData[3] /
                 self->featureExtractionParams.binSizeLrt);
       self->histLrt[i]++;
@@ -314,7 +314,7 @@ static void FeatureParameterExtraction(NoiseSuppressionC* self, int flag) {
     // Spectral flatness.
     if ((self->featureData[0] <
          HIST_PAR_EST * self->featureExtractionParams.binSizeSpecFlat) &&
-        (self->featureData[0] >= 0.0)) {
+        (self->featureData[0] >= 0.0f)) {
       i = (int)(self->featureData[0] /
                 self->featureExtractionParams.binSizeSpecFlat);
       self->histSpecFlat[i]++;
@@ -322,7 +322,7 @@ static void FeatureParameterExtraction(NoiseSuppressionC* self, int flag) {
     // Spectral difference.
     if ((self->featureData[4] <
          HIST_PAR_EST * self->featureExtractionParams.binSizeSpecDiff) &&
-        (self->featureData[4] >= 0.0)) {
+        (self->featureData[4] >= 0.0f)) {
       i = (int)(self->featureData[4] /
                 self->featureExtractionParams.binSizeSpecDiff);
       self->histSpecDiff[i]++;
@@ -333,9 +333,9 @@ static void FeatureParameterExtraction(NoiseSuppressionC* self, int flag) {
   if (flag == 1) {
     // LRT feature: compute the average over
     // self->featureExtractionParams.rangeAvgHistLrt.
-    avgHistLrt = 0.0;
-    avgHistLrtCompl = 0.0;
-    avgSquareHistLrt = 0.0;
+    avgHistLrt = 0.0f;
+    avgHistLrtCompl = 0.0f;
+    avgSquareHistLrt = 0.0f;
     numHistLrt = 0;
     for (i = 0; i < HIST_PAR_EST; i++) {
       binMid = ((float)i + 0.5f) * self->featureExtractionParams.binSizeLrt;
@@ -373,8 +373,8 @@ static void FeatureParameterExtraction(NoiseSuppressionC* self, int flag) {
     // histogram.
     maxPeak1 = 0;
     maxPeak2 = 0;
-    posPeak1SpecFlat = 0.0;
-    posPeak2SpecFlat = 0.0;
+    posPeak1SpecFlat = 0.0f;
+    posPeak2SpecFlat = 0.0f;
     weightPeak1SpecFlat = 0;
     weightPeak2SpecFlat = 0;
 
@@ -402,8 +402,8 @@ static void FeatureParameterExtraction(NoiseSuppressionC* self, int flag) {
     // Compute two peaks for spectral difference.
     maxPeak1 = 0;
     maxPeak2 = 0;
-    posPeak1SpecDiff = 0.0;
-    posPeak2SpecDiff = 0.0;
+    posPeak1SpecDiff = 0.0f;
+    posPeak2SpecDiff = 0.0f;
     weightPeak1SpecDiff = 0;
     weightPeak2SpecDiff = 0;
     // Peaks for spectral difference.
@@ -525,7 +525,7 @@ static void ComputeSpectralFlatness(NoiseSuppressionC* self,
 
   // Compute spectral measures.
   // For flatness.
-  avgSpectralFlatnessNum = 0.0;
+  avgSpectralFlatnessNum = 0.0f;
   avgSpectralFlatnessDen = self->sumMagn;
   for (i = 0; i < shiftLP; i++) {
     avgSpectralFlatnessDen -= magnIn[i];
@@ -533,7 +533,7 @@ static void ComputeSpectralFlatness(NoiseSuppressionC* self,
   // Compute log of ratio of the geometric to arithmetic mean: check for log(0)
   // case.
   for (i = shiftLP; i < self->magnLen; i++) {
-    if (magnIn[i] > 0.0) {
+    if (magnIn[i] > 0.0f) {
       avgSpectralFlatnessNum += log_magn[i];
     } else {
       self->featureData[0] -= SPECT_FL_TAVG * self->featureData[0];
@@ -596,7 +596,7 @@ static void ComputeSpectralDifference(NoiseSuppressionC* self,
   size_t i;
   float avgPause, avgMagn, covMagnPause, varPause, varMagn, avgDiffNormMagn;
 
-  avgPause = 0.0;
+  avgPause = 0.0f;
   avgMagn = self->sumMagn;
   // Compute average quantities.
   for (i = 0; i < self->magnLen; i++) {
@@ -606,9 +606,9 @@ static void ComputeSpectralDifference(NoiseSuppressionC* self,
   avgPause /= self->magnLen;
   avgMagn /= self->magnLen;
 
-  covMagnPause = 0.0;
-  varPause = 0.0;
-  varMagn = 0.0;
+  covMagnPause = 0.0f;
+  varPause = 0.0f;
+  varMagn = 0.0f;
   // Compute variance and covariance quantities.
   for (i = 0; i < self->magnLen; i++) {
     covMagnPause += (magnIn[i] - avgMagn) * (self->magnAvgPause[i] - avgPause);
@@ -670,7 +670,7 @@ static void SpeechNoiseProb(NoiseSuppressionC* self,
 
   // Compute feature based on average LR factor.
   // This is the average over all frequencies of the smooth log LRT.
-  logLrtTimeAvgKsum = 0.0;
+  logLrtTimeAvgKsum = 0.0f;
   for (i = 0; i < self->magnLen; i++) {
     tmpFloat1 = 1.f + 2.f * snrLocPrior[i];
     tmpFloat2 = 2.f * snrLocPrior[i] / (tmpFloat1 + 0.0001f);
@@ -693,7 +693,7 @@ static void SpeechNoiseProb(NoiseSuppressionC* self,
   // Compute indicator function: sigmoid map.
   indicator0 =
       0.5f *
-      ((float)tanh(widthPrior * (logLrtTimeAvgKsum - threshPrior0)) + 1.f);
+      (tanhf(widthPrior * (logLrtTimeAvgKsum - threshPrior0)) + 1.f);
 
   // Spectral flatness feature.
   tmpFloat1 = self->featureData[0];
@@ -708,7 +708,7 @@ static void SpeechNoiseProb(NoiseSuppressionC* self,
   // Compute indicator function: sigmoid map.
   indicator1 =
       0.5f *
-      ((float)tanh((float)sgnMap * widthPrior * (threshPrior1 - tmpFloat1)) +
+      (tanhf((float)sgnMap * widthPrior * (threshPrior1 - tmpFloat1)) +
        1.f);
 
   // For template spectrum-difference.
@@ -720,7 +720,7 @@ static void SpeechNoiseProb(NoiseSuppressionC* self,
   }
   // Compute indicator function: sigmoid map.
   indicator2 =
-      0.5f * ((float)tanh(widthPrior * (tmpFloat1 - threshPrior2)) + 1.f);
+      0.5f * (tanhf(widthPrior * (tmpFloat1 - threshPrior2)) + 1.f);
 
   // Combine the indicator function with the feature weights.
   indPrior = weightIndPrior0 * indicator0 + weightIndPrior1 * indicator1 +
@@ -1054,12 +1054,12 @@ void WebRtcNs_AnalyzeCore(NoiseSuppressionC* self, const float* speechFrame) {
   float snrLocPost[HALF_ANAL_BLOCKL], snrLocPrior[HALF_ANAL_BLOCKL];
   float real[ANAL_BLOCKL_MAX], imag[HALF_ANAL_BLOCKL];
   // Variables during startup.
-  float sum_log_i = 0.0;
-  float sum_log_i_square = 0.0;
-  float sum_log_magn = 0.0;
-  float sum_log_i_log_magn = 0.0;
-  float parametric_exp = 0.0;
-  float parametric_num = 0.0;
+  float sum_log_i = 0.0f;
+  float sum_log_i_square = 0.0f;
+  float sum_log_magn = 0.0f;
+  float sum_log_i_log_magn = 0.0f;
+  float parametric_exp = 0.0f;
+  float parametric_num = 0.0f;
 
   // Check that initiation has been done.
   assert(self->initFlag == 1);
@@ -1070,7 +1070,7 @@ void WebRtcNs_AnalyzeCore(NoiseSuppressionC* self, const float* speechFrame) {
 
   Windowing(self->window, self->analyzeBuf, self->anaLen, winData);
   energy = Energy(winData, self->anaLen);
-  if (energy == 0.0) {
+  if (energy == 0.0f) {
     // We want to avoid updating statistics in this case:
     // Updating feature statistics when we have zeros only will cause
     // thresholds to move towards zero signal situations. This in turn has the
@@ -1200,9 +1200,9 @@ void WebRtcNs_ProcessCore(NoiseSuppressionC* self,
   // SWB variables.
   int deltaBweHB = 1;
   int deltaGainHB = 1;
-  float decayBweHB = 1.0;
-  float gainMapParHB = 1.0;
-  float gainTimeDomainHB = 1.0;
+  float decayBweHB = 1.0f;
+  float gainMapParHB = 1.0f;
+  float gainTimeDomainHB = 1.0f;
   float avgProbSpeechHB, avgProbSpeechHBTmp, avgFilterGainHB, gainModHB;
   float sumMagnAnalyze, sumMagnProcess;
 
@@ -1238,7 +1238,7 @@ void WebRtcNs_ProcessCore(NoiseSuppressionC* self,
 
   Windowing(self->window, self->dataBuf, self->anaLen, winData);
   energy1 = Energy(winData, self->anaLen);
-  if (energy1 == 0.0) {
+  if (energy1 == 0.0f) {
     // Synthesize the special case of zero input.
     // Read out fully processed segment.
     for (i = self->windShift; i < self->blockLen + self->windShift; i++) {
@@ -1364,7 +1364,7 @@ void WebRtcNs_ProcessCore(NoiseSuppressionC* self,
   if (flagHB == 1) {
     // Average speech prob from low band.
     // Average over second half (i.e., 4->8kHz) of frequencies spectrum.
-    avgProbSpeechHB = 0.0;
+    avgProbSpeechHB = 0.0f;
     for (i = self->magnLen - deltaBweHB - 1; i < self->magnLen - 1; i++) {
       avgProbSpeechHB += self->speechProb[i];
     }
@@ -1381,14 +1381,14 @@ void WebRtcNs_ProcessCore(NoiseSuppressionC* self,
     avgProbSpeechHB *= sumMagnProcess / sumMagnAnalyze;
     // Average filter gain from low band.
     // Average over second half (i.e., 4->8kHz) of frequencies spectrum.
-    avgFilterGainHB = 0.0;
+    avgFilterGainHB = 0.0f;
     for (i = self->magnLen - deltaGainHB - 1; i < self->magnLen - 1; i++) {
       avgFilterGainHB += self->smooth[i];
     }
     avgFilterGainHB = avgFilterGainHB / ((float)(deltaGainHB));
     avgProbSpeechHBTmp = 2.f * avgProbSpeechHB - 1.f;
     // Gain based on speech probability.
-    gainModHB = 0.5f * (1.f + (float)tanh(gainMapParHB * avgProbSpeechHBTmp));
+    gainModHB = 0.5f * (1.f + tanhf(gainMapParHB * avgProbSpeechHBTmp));
     // Combine gain with low band gain.
     gainTimeDomainHB = 0.5f * gainModHB + 0.5f * avgFilterGainHB;
     if (avgProbSpeechHB >= 0.5f) {

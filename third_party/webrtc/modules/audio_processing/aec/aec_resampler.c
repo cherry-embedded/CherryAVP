@@ -45,12 +45,12 @@ void* WebRtcAec_CreateResampler() {
 int WebRtcAec_InitResampler(void* resampInst, int deviceSampleRateHz) {
   AecResampler* obj = (AecResampler*)resampInst;
   memset(obj->buffer, 0, sizeof(obj->buffer));
-  obj->position = 0.0;
+  obj->position = 0.0f;
 
   obj->deviceSampleRateHz = deviceSampleRateHz;
   memset(obj->skewData, 0, sizeof(obj->skewData));
   obj->skewDataIndex = 0;
-  obj->skewEstimate = 0.0;
+  obj->skewEstimate = 0.0f;
 
   return 0;
 }

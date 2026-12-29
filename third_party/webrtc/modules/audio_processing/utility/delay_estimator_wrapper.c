@@ -98,7 +98,7 @@ static uint32_t BinarySpectrumFloat(const float* spectrum,
                                     int* threshold_initialized) {
   int i = kBandFirst;
   uint32_t out = 0;
-  const float kScale = 1 / 64.0;
+  const float kScale = 1 / 64.0f;
 
   if (!(*threshold_initialized)) {
     // Set the |threshold_spectrum| to half the input |spectrum| as starting

@@ -657,12 +657,12 @@ static void makewt(size_t nw, size_t *ip, float *w)
         delta = atanf(1.0f) / nwh;
         w[0] = 1;
         w[1] = 0;
-        w[nwh] = (float)cos(delta * nwh);
+        w[nwh] = cosf(delta * nwh);
         w[nwh + 1] = w[nwh];
         if (nwh > 2) {
             for (j = 2; j < nwh; j += 2) {
-                x = (float)cos(delta * j);
-                y = (float)sin(delta * j);
+                x = cosf(delta * j);
+                y = sinf(delta * j);
                 w[j] = x;
                 w[j + 1] = y;
                 w[nw - j] = y;
@@ -683,11 +683,11 @@ static void makect(size_t nc, size_t *ip, float *c)
     if (nc > 1) {
         nch = nc >> 1;
         delta = atanf(1.0f) / nch;
-        c[0] = (float)cos(delta * nch);
+        c[0] = cosf(delta * nch);
         c[nch] = 0.5f * c[0];
         for (j = 1; j < nch; j++) {
-            c[j] = 0.5f * (float)cos(delta * j);
-            c[nc - j] = 0.5f * (float)sin(delta * j);
+            c[j] = 0.5f * cosf(delta * j);
+            c[nc - j] = 0.5f * sinf(delta * j);
         }
     }
 }

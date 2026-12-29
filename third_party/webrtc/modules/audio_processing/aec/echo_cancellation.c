@@ -582,7 +582,7 @@ static int ProcessNormal(Aec* aecpc,
 
       aecpc->skew /= aecpc->sampFactor * nrOfSamples;
 
-      if (aecpc->skew < 1.0e-3 && aecpc->skew > -1.0e-3) {
+      if (aecpc->skew < 1.0e-3f && aecpc->skew > -1.0e-3f) {
         aecpc->resample = kAecFalse;
       } else {
         aecpc->resample = kAecTrue;
@@ -627,7 +627,7 @@ static int ProcessNormal(Aec* aecpc,
       }
 
       if (abs(aecpc->firstVal - aecpc->msInSndCardBuf) <
-          WEBRTC_SPL_MAX(0.2 * aecpc->msInSndCardBuf, sampMsNb)) {
+          WEBRTC_SPL_MAX(0.2f * aecpc->msInSndCardBuf, sampMsNb)) {
         aecpc->sum += aecpc->msInSndCardBuf;
         aecpc->counter++;
       } else {
@@ -795,7 +795,7 @@ static void EstBufDelayNormal(Aec* aecpc) {
   // compensate for that.
   aecpc->filtDelay = aecpc->filtDelay < 0 ? 0 : aecpc->filtDelay;
   aecpc->filtDelay =
-      WEBRTC_SPL_MAX(0, (short)(0.8 * aecpc->filtDelay + 0.2 * current_delay));
+      WEBRTC_SPL_MAX(0, (short)(0.8f * aecpc->filtDelay + 0.2f * current_delay));
 
   delay_difference = aecpc->filtDelay - aecpc->knownDelay;
   if (delay_difference > 224) {
@@ -845,10 +845,10 @@ static void EstBufDelayExtended(Aec* self) {
   }
 
   if (self->filtDelay == -1) {
-    self->filtDelay = WEBRTC_SPL_MAX(0, 0.5 * current_delay);
+    self->filtDelay = WEBRTC_SPL_MAX(0, 0.5f * current_delay);
   } else {
     self->filtDelay = WEBRTC_SPL_MAX(
-        0, (short)(0.95 * self->filtDelay + 0.05 * current_delay));
+        0, (short)(0.95f * self->filtDelay + 0.05f * current_delay));
   }
 
   delay_difference = self->filtDelay - self->knownDelay;

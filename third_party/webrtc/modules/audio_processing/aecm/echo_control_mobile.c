@@ -326,7 +326,7 @@ int32_t WebRtcAecm_Process(void *aecmInst, const int16_t *nearendNoisy,
             }
 
             if (abs(aecm->firstVal - aecm->msInSndCardBuf)
-                    < WEBRTC_SPL_MAX(0.2 * aecm->msInSndCardBuf, kSampMsNb))
+                    < WEBRTC_SPL_MAX(0.2f * aecm->msInSndCardBuf, kSampMsNb))
             {
                 aecm->sum += aecm->msInSndCardBuf;
                 aecm->counter++;
