@@ -73,8 +73,9 @@ static void speex_free(void *ptr) {free(ptr);}
 #include "arch.h"
 #else /* OUTSIDE_SPEEX */
 
-#include "speex/speex_resampler.h"
+/* Check SpeexDSP options before <stdint.h> pulls in picolibc's FLOATING_POINT. */
 #include "arch.h"
+#include "speex/speex_resampler.h"
 #include "os_support.h"
 #endif /* OUTSIDE_SPEEX */
 
