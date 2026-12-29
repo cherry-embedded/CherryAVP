@@ -68,7 +68,7 @@ for type in fixed float; do
         flags=(-DFIXED_POINT -DDISABLE_FLOAT_API -DDB_DOWN_441_PATCH)
     fi
     for ms in 128 50; do
-        gcc -O3 -DNDEBUG -fno-builtin -fomit-frame-pointer -DUSE_KISS_FFT "${flags[@]}" \
+        gcc -O3 -DNDEBUG -fomit-frame-pointer -DUSE_KISS_FFT "${flags[@]}" \
             -DSPEEX_TAIL_MS="$ms" -I"$src/include" -I"$src/include/speex" \
             examples/afe_speex_compare.c "$src"/src/{mdf,preprocess,fftwrap,filterbank,kiss_fft,kiss_fftr}.c \
             -lm -o "build-aec/speex-$type-$ms"
