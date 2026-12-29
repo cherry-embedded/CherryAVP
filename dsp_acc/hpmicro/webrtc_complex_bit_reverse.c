@@ -17,7 +17,7 @@
  */
 
 /* Indexes for the case of stages == 7. */
-static const int16_t index_7[112] = {
+static const uint8_t index_7[112] = {
   1, 64, 2, 32, 3, 96, 4, 16, 5, 80, 6, 48, 7, 112, 9, 72, 10, 40, 11, 104,
   12, 24, 13, 88, 14, 56, 15, 120, 17, 68, 18, 36, 19, 100, 21, 84, 22, 52,
   23, 116, 25, 76, 26, 44, 27, 108, 29, 92, 30, 60, 31, 124, 33, 66, 35, 98,
@@ -28,7 +28,7 @@ static const int16_t index_7[112] = {
 };
 
 /* Indexes for the case of stages == 8. */
-static const int16_t index_8[240] = {
+static const uint8_t index_8[240] = {
   1, 128, 2, 64, 3, 192, 4, 32, 5, 160, 6, 96, 7, 224, 8, 16, 9, 144, 10, 80,
   11, 208, 12, 48, 13, 176, 14, 112, 15, 240, 17, 136, 18, 72, 19, 200, 20,
   40, 21, 168, 22, 104, 23, 232, 25, 152, 26, 88, 27, 216, 28, 56, 29, 184,
@@ -46,63 +46,40 @@ static const int16_t index_8[240] = {
   203, 211, 207, 243, 215, 235, 223, 251, 239, 247
 };
 
-void WebRtcSpl_ComplexBitReverse(int16_t* __restrict complex_data, int stages) {
-  /* For any specific value of stages, we know exactly the indexes that are
-   * bit reversed. Currently (Feb. 2012) in WebRTC the only possible values of
-   * stages are 7 and 8, so we use tables to save unnecessary iterations and
-   * calculations for these two cases.
-   */
-  if (stages == 7 || stages == 8) {
-    int m = 0;
-    int length = 112;
-    const int16_t* index = index_7;
-
-    if (stages == 8) {
-      length = 240;
-      index = index_8;
+void WebRtcSpl_ComplexBitReverse(int16_t *complex_data, int stages)
+{
+    if (stages <= 1 || stages > 10) {
+        return;
     }
 
-    /* Decimation in time. Swap the elements with bit-reversed indexes. */
-    for (m = 0; m < length; m += 2) {
-      /* We declare a int32_t* type pointer, to load both the 16-bit real
-       * and imaginary elements from complex_data in one instruction, reducing
-       * complexity.
-       */
-      int32_t* complex_data_ptr = (int32_t*)complex_data;
-      int32_t temp = 0;
+    /* These two sizes have fewer table entries than a full BITREV scan. */
+    if ((stages == 7 || stages == 8) && ((uintptr_t)complex_data & 3u) == 0u) {
+        const uint8_t *index = stages == 7 ? index_7 : index_8;
+        size_t length = stages == 7 ? sizeof(index_7) : sizeof(index_8);
+        typedef uint32_t pair_t __attribute__((__may_alias__));
+        pair_t *pairs = (pair_t *)complex_data;
 
-      temp = complex_data_ptr[index[m]];  /* Real and imaginary */
-      complex_data_ptr[index[m]] = complex_data_ptr[index[m + 1]];
-      complex_data_ptr[index[m + 1]] = temp;
+        #pragma GCC unroll 4
+        for (size_t i = 0; i < length; i += 2) {
+            unsigned a = index[i];
+            unsigned b = index[i + 1];
+            uint32_t tmp = pairs[a];
+            pairs[a] = pairs[b];
+            pairs[b] = tmp;
+        }
+        return;
     }
-  }
-  else {
-    int m = 0, mr = 0, l = 0;
-    int n = 1 << stages;
-    int nn = n - 1;
 
-    /* Decimation in time - re-order data */
-    for (m = 1; m <= nn; ++m) {
-      int32_t* complex_data_ptr = (int32_t*)complex_data;
-      int32_t temp = 0;
+    for (int i = 1; i < (1 << stages) - 1; i++) {
+        int j = __nds__bitrev(i, stages - 1);
+        if (i < j) {
+            int16_t re = complex_data[2 * i];
+            int16_t im = complex_data[2 * i + 1];
 
-      /* Find out indexes that are bit-reversed. */
-      l = n;
-      do {
-        l >>= 1;
-      } while (l > nn - mr);
-      mr = (mr & (l - 1)) + l;
-
-      if (mr <= m) {
-        continue;
-      }
-
-      /* Swap the elements with bit-reversed indexes.
-       * This is similar to the loop in the stages == 7 or 8 cases.
-       */
-      temp = complex_data_ptr[m];  /* Real and imaginary */
-      complex_data_ptr[m] = complex_data_ptr[mr];
-      complex_data_ptr[mr] = temp;
+            complex_data[2 * i] = complex_data[2 * j];
+            complex_data[2 * i + 1] = complex_data[2 * j + 1];
+            complex_data[2 * j] = re;
+            complex_data[2 * j + 1] = im;
+        }
     }
-  }
 }

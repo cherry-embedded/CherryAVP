@@ -6,7 +6,7 @@
 #ifndef WEBRTC_DSP_OVERRIDE_H
 #define WEBRTC_DSP_OVERRIDE_H
 
-#include "nds32_intrinsic.h"
+#include "hpm_math.h"
 
 #undef WEBRTC_SPL_MUL_16_16
 #undef WEBRTC_SPL_MUL_16_32_RSFT16
@@ -17,12 +17,13 @@ static __inline int32_t WEBRTC_SPL_MUL_16_16(int16_t a, int16_t b)
 
 static __inline int32_t WEBRTC_SPL_MUL_16_32_RSFT16(int16_t a, int32_t b)
 {
-    return __nds__smmwb(b, (int32_t)a);
+    /* The SPL reference drops bit 0 of b before rounding the product. */
+    return __nds__smmwb_u(b & ~1, (int32_t)a);
 }
 
 static __inline int32_t WebRtc_MulAccumW16(int16_t a, int16_t b, int32_t c)
 {
-    return (int32_t)__nds__smalbb((int64_t)c, (int32_t)a, (int32_t)b);
+    return (int32_t)((uint32_t)c + (uint32_t)__nds__smbb16(a, b));
 }
 
 static __inline int16_t WebRtcSpl_SatW32ToW16(int32_t value32)
@@ -52,19 +53,12 @@ static __inline int16_t WebRtcSpl_SubSatW16(int16_t var1, int16_t var2)
 
 static __inline int16_t WebRtcSpl_GetSizeInBits(uint32_t n)
 {
-    return n == 0 ? 0 : (int16_t)(32 - __nds__clz32(n));
+    return (int16_t)(32 - __nds__clz32(n));
 }
 
 static __inline int16_t WebRtcSpl_NormW32(int32_t a)
 {
-    uint32_t value;
-
-    if (a == 0) {
-        return 0;
-    }
-
-    value = (uint32_t)(a < 0 ? ~a : a);
-    return (int16_t)(__nds__clz32(value) - 1);
+    return a == 0 ? 0 : (int16_t)__nds__clrs32(a);
 }
 
 static __inline int16_t WebRtcSpl_NormU32(uint32_t a)
@@ -74,14 +68,7 @@ static __inline int16_t WebRtcSpl_NormU32(uint32_t a)
 
 static __inline int16_t WebRtcSpl_NormW16(int16_t a)
 {
-    int32_t value;
-
-    if (a == 0) {
-        return 0;
-    }
-
-    value = a < 0 ? ~(int32_t)a : (int32_t)a;
-    return (int16_t)(__nds__clz32((uint32_t)value) - 17);
+    return a == 0 ? 0 : (int16_t)(__nds__clrs32(a) - 16);
 }
 
 #endif /* WEBRTC_DSP_OVERRIDE_H */
