@@ -193,7 +193,7 @@ static int run_decode(const char *codec_name,
         }
 
         memset(&in_frame, 0, sizeof(in_frame));
-        in_frame.buffer = packet->buf;
+        in_frame.buffer = packet->data;
         in_frame.size = packet->size;
 
         for (;;) {

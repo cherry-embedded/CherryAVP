@@ -12,7 +12,7 @@
 static avp_status_t ogg_read_packet_raw(ogg_demux_t *demuxer,
                                         avp_packet_t *packet,
                                         uint32_t *packet_offset);
-static avp_status_t ogg_read_page(ogg_demux_t *demuxer);
+static avp_status_t ogg_read_page(ogg_demux_t *demuxer, avp_packet_t *packet);
 
 static avp_status_t ogg_parse_comment_packet(const uint8_t *packet,
                                              uint32_t size,
@@ -207,7 +207,7 @@ static uint8_t *ogg_vorbis_dup_packet(const uint8_t *packet, uint32_t size)
 }
 #endif
 
-static avp_status_t ogg_demux_set_stream_bounds(ogg_demux_t *demuxer)
+static avp_status_t ogg_demux_set_stream_bounds(ogg_demux_t *demuxer, avp_packet_t *packet)
 {
     avp_status_t st;
 
@@ -217,7 +217,7 @@ static avp_status_t ogg_demux_set_stream_bounds(ogg_demux_t *demuxer)
 
     if (!demuxer->page_loaded ||
         demuxer->segment_index >= demuxer->segment_count) {
-        st = ogg_read_page(demuxer);
+        st = ogg_read_page(demuxer, packet);
         if (st != AVP_OK) {
             return st == AVP_ENOENT ? AVP_EBADHEADER : st;
         }
@@ -260,26 +260,26 @@ static avp_status_t ogg_demux_parse_file_headers(ogg_demux_t *demuxer)
 
         if (demuxer->header_parse_step == 0u) {
 #if defined(CONFIG_CHERRYAVP_OPUS)
-            if (ogg_opus_is_header(packet->buf, packet->size)) {
+            if (ogg_opus_is_header(packet->data, packet->size)) {
                 demuxer->format = OGG_FORMAT_OPUS;
                 demuxer->header_packet_count = 2u;
-                st = ogg_opus_parse_header_packet(packet->buf, packet->size, &demuxer->opus);
+                st = ogg_opus_parse_header_packet(packet->data, packet->size, &demuxer->opus);
                 if (st != AVP_OK) {
                     goto out;
                 }
                 demuxer->header_parse_step = 1u;
 #endif
 #if defined(CONFIG_CHERRYAVP_VORBIS)
-            } else if (ogg_vorbis_is_header(packet->buf, packet->size, 0x01u)) {
+            } else if (ogg_vorbis_is_header(packet->data, packet->size, 0x01u)) {
                 demuxer->format = OGG_FORMAT_VORBIS;
                 demuxer->header_packet_count = 3u;
-                st = ogg_vorbis_parse_identification_packet(packet->buf,
+                st = ogg_vorbis_parse_identification_packet(packet->data,
                                                             packet->size,
                                                             &demuxer->vorbis);
                 if (st != AVP_OK) {
                     goto out;
                 }
-                demuxer->vorbis_headers.identification = ogg_vorbis_dup_packet(packet->buf,
+                demuxer->vorbis_headers.identification = ogg_vorbis_dup_packet(packet->data,
                                                                                packet->size);
                 demuxer->vorbis_headers.identification_size = packet->size;
                 if (demuxer->vorbis_headers.identification == NULL) {
@@ -298,12 +298,12 @@ static avp_status_t ogg_demux_parse_file_headers(ogg_demux_t *demuxer)
 #if defined(CONFIG_CHERRYAVP_OPUS)
         if (demuxer->format == OGG_FORMAT_OPUS) {
             if (demuxer->header_parse_step != 1u ||
-                !ogg_opus_is_tags(packet->buf, packet->size)) {
+                !ogg_opus_is_tags(packet->data, packet->size)) {
                 st = AVP_EBADHEADER;
                 goto out;
             }
 
-            st = ogg_parse_comment_packet(packet->buf,
+            st = ogg_parse_comment_packet(packet->data,
                                           packet->size,
                                           OPUS_CODEC_MAGIC_SIZE,
                                           demuxer->vendor,
@@ -320,11 +320,11 @@ static avp_status_t ogg_demux_parse_file_headers(ogg_demux_t *demuxer)
 #if defined(CONFIG_CHERRYAVP_VORBIS)
         if (demuxer->format == OGG_FORMAT_VORBIS) {
             if (demuxer->header_parse_step == 1u) {
-                if (!ogg_vorbis_is_header(packet->buf, packet->size, 0x03u)) {
+                if (!ogg_vorbis_is_header(packet->data, packet->size, 0x03u)) {
                     st = AVP_EBADHEADER;
                     goto out;
                 }
-                demuxer->vorbis_headers.comment = ogg_vorbis_dup_packet(packet->buf,
+                demuxer->vorbis_headers.comment = ogg_vorbis_dup_packet(packet->data,
                                                                         packet->size);
                 demuxer->vorbis_headers.comment_size = packet->size;
                 if (demuxer->vorbis_headers.comment == NULL) {
@@ -332,7 +332,7 @@ static avp_status_t ogg_demux_parse_file_headers(ogg_demux_t *demuxer)
                     goto out;
                 }
 
-                st = ogg_parse_comment_packet(packet->buf,
+                st = ogg_parse_comment_packet(packet->data,
                                               packet->size,
                                               VORBIS_DECODE_HEADER_SIZE,
                                               demuxer->vendor,
@@ -346,11 +346,11 @@ static avp_status_t ogg_demux_parse_file_headers(ogg_demux_t *demuxer)
             }
 
             if (demuxer->header_parse_step != 2u ||
-                !ogg_vorbis_is_header(packet->buf, packet->size, 0x05u)) {
+                !ogg_vorbis_is_header(packet->data, packet->size, 0x05u)) {
                 st = AVP_EBADHEADER;
                 goto out;
             }
-            demuxer->vorbis_headers.setup = ogg_vorbis_dup_packet(packet->buf,
+            demuxer->vorbis_headers.setup = ogg_vorbis_dup_packet(packet->data,
                                                                   packet->size);
             demuxer->vorbis_headers.setup_size = packet->size;
             if (demuxer->vorbis_headers.setup == NULL) {
@@ -368,14 +368,15 @@ static avp_status_t ogg_demux_parse_file_headers(ogg_demux_t *demuxer)
 
     demuxer->packet_count = demuxer->header_packet_count;
     demuxer->common.packet_index = 0u;
-    st = ogg_demux_set_stream_bounds(demuxer);
+    packet->size = 0u;
+    st = ogg_demux_set_stream_bounds(demuxer, packet);
 
 out:
     avp_packet_free(packet);
     return st;
 }
 
-static avp_status_t ogg_read_page(ogg_demux_t *demuxer)
+static avp_status_t ogg_read_page(ogg_demux_t *demuxer, avp_packet_t *packet)
 {
     uint8_t header[OGG_PAGE_HEADER_MIN_SIZE + OGG_MAX_PAGE_SEGMENTS];
     uint32_t segment_count;
@@ -397,7 +398,8 @@ static avp_status_t ogg_read_page(ogg_demux_t *demuxer)
             return AVP_EBADHEADER;
         }
 
-        st = avp_io_read(demuxer->common.avp_io, header, OGG_PAGE_HEADER_MIN_SIZE);
+        st = avp_packet_copy(packet, demuxer->common.avp_io, demuxer->next_offset,
+                             header, OGG_PAGE_HEADER_MIN_SIZE);
         if (st != AVP_OK) {
             return st;
         }
@@ -411,9 +413,9 @@ static avp_status_t ogg_read_page(ogg_demux_t *demuxer)
             return AVP_EBADHEADER;
         }
         if (segment_count != 0u) {
-            st = avp_io_read(demuxer->common.avp_io,
-                             &header[OGG_PAGE_HEADER_MIN_SIZE],
-                             segment_count);
+            st = avp_packet_copy(packet, demuxer->common.avp_io,
+                                 demuxer->next_offset + OGG_PAGE_HEADER_MIN_SIZE,
+                                 &header[OGG_PAGE_HEADER_MIN_SIZE], segment_count);
             if (st != AVP_OK) {
                 return st;
             }
@@ -434,23 +436,6 @@ static avp_status_t ogg_read_page(ogg_demux_t *demuxer)
             demuxer->stream_serial_valid = 1u;
         } else if (serial != demuxer->stream_serial) {
             return AVP_EUNSUPPORTED;
-        }
-
-        if (body_size > demuxer->page_body_capacity) {
-            uint8_t *body = (uint8_t *)avp_realloc(demuxer->page_body, body_size);
-
-            if (body == NULL) {
-                return AVP_ENOMEM;
-            }
-            demuxer->page_body = body;
-            demuxer->page_body_capacity = body_size;
-        }
-
-        if (body_size != 0u) {
-            st = avp_io_read(demuxer->common.avp_io, demuxer->page_body, body_size);
-            if (st != AVP_OK) {
-                return st;
-            }
         }
 
         demuxer->page_offset = demuxer->next_offset;
@@ -492,7 +477,7 @@ static avp_status_t ogg_read_packet_raw(ogg_demux_t *demuxer,
 
         if (!demuxer->page_loaded ||
             demuxer->segment_index >= demuxer->segment_count) {
-            st = ogg_read_page(demuxer);
+            st = ogg_read_page(demuxer, packet);
             if (st != AVP_OK) {
                 return have_segment ? AVP_EBADHEADER : st;
             }
@@ -507,20 +492,11 @@ static avp_status_t ogg_read_packet_raw(ogg_demux_t *demuxer,
         if (segment_size > demuxer->body_size - demuxer->body_pos) {
             return AVP_EBADHEADER;
         }
-        if (segment_size != 0u) {
-            if (packet->size > UINT32_MAX - segment_size) {
-                return AVP_ERANGE;
-            }
-            st = avp_packet_expand(packet, packet->size + segment_size);
-            if (st != AVP_OK) {
-                return st;
-            }
-            memcpy(packet->buf + packet->size,
-                   demuxer->page_body + demuxer->body_pos,
-                   segment_size);
+        st = avp_packet_append(packet, demuxer->common.avp_io,
+                               demuxer->body_offset + demuxer->body_pos, segment_size);
+        if (st != AVP_OK) {
+            return st;
         }
-
-        packet->size += segment_size;
         demuxer->body_pos += segment_size;
         demuxer->segment_index++;
 
@@ -582,9 +558,6 @@ fail:
         avp_free((void *)demuxer->vorbis_headers.setup);
     }
 #endif
-    if (demuxer->page_body != NULL) {
-        avp_free(demuxer->page_body);
-    }
     return st;
 }
 
@@ -605,9 +578,6 @@ void ogg_demux_close(ogg_demux_t *demuxer)
         avp_free((void *)demuxer->vorbis_headers.setup);
     }
 #endif
-    if (demuxer->page_body != NULL) {
-        avp_free(demuxer->page_body);
-    }
     memset(demuxer, 0, sizeof(*demuxer));
 }
 

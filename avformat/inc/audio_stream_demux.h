@@ -103,7 +103,8 @@ avp_status_t audio_stream_demux_open(const char *format,
 /**
  * \brief Read one packet from the stream.
  * \param demuxer Parameter demuxer.
- * \param packet Parameter packet.
+ * \param packet Reuse one packet per stream. Decode packet->data[0..size)
+ *               before reading the next packet. Capacity sets the input block size.
  * \return Status code. See avp_status_t for details.
  */
 avp_status_t audio_stream_demux_read_packet(audio_stream_demux_t *demuxer,

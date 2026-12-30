@@ -507,10 +507,8 @@ run_stream_case "stream_wav_g711a" wav "${TEST_FILES_DIR}/jinitaimei_g711a.wav"
 run_stream_case "stream_wav_g711u" wav "${TEST_FILES_DIR}/jinitaimei_g711u.wav"
 run_stream_case "stream_wav_g722" wav "${TEST_FILES_DIR}/jinitaimei_g722.wav"
 
-run_case "wav_encode_demo" "${OUT_DIR}/wav_encode_demo.wav" \
-    "${BUILD_DIR}/examples/wav_encode_demo" \
-    "${OUT_DIR}/stream_wav_pcm.pcm" "${OUT_DIR}/wav_encode_demo.wav" 44100 16 2
-
+note ""
+note "resample demo"
 run_resample_case "resample_rate_8k" rate 8000
 run_resample_case "resample_rate_16k" rate 16000
 run_resample_case "resample_rate_32k" rate 32000
@@ -521,6 +519,10 @@ run_resample_case "resample_bits_32" bit 32
 run_resample_case "resample_ch_1" channel 1
 run_resample_case "resample_ch_3" channel 3
 run_resample_case "resample_ch_4" channel 4
+
+run_case "wav_encode_demo" "${OUT_DIR}/wav_encode_demo.wav" \
+    "${BUILD_DIR}/examples/wav_encode_demo" \
+    "${OUT_DIR}/stream_wav_pcm.pcm" "${OUT_DIR}/wav_encode_demo.wav" 44100 16 2
 
 note ""
 note "Summary"

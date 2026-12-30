@@ -716,12 +716,8 @@ Invoke-StreamCase 'stream_wav_g711a' 'wav' (Join-Path $testFilesDir 'jinitaimei_
 Invoke-StreamCase 'stream_wav_g711u' 'wav' (Join-Path $testFilesDir 'jinitaimei_g711u.wav')
 Invoke-StreamCase 'stream_wav_g722' 'wav' (Join-Path $testFilesDir 'jinitaimei_g722.wav')
 
-Invoke-Case 'wav_encode_demo' (Join-Path $outDir 'wav_encode_demo.wav') (Join-Path $exampleBinDir 'wav_encode_demo.exe') @(
-    (Join-Path $outDir 'stream_wav_pcm.pcm'),
-    (Join-Path $outDir 'wav_encode_demo.wav'),
-    '44100', '16', '2'
-)
-
+Write-Note ''
+Write-Note 'resample demo'
 Invoke-ResampleCase 'resample_rate_8k' 'rate' '8000'
 Invoke-ResampleCase 'resample_rate_16k' 'rate' '16000'
 Invoke-ResampleCase 'resample_rate_32k' 'rate' '32000'
@@ -732,6 +728,12 @@ Invoke-ResampleCase 'resample_bits_32' 'bit' '32'
 Invoke-ResampleCase 'resample_ch_1' 'channel' '1'
 Invoke-ResampleCase 'resample_ch_3' 'channel' '3'
 Invoke-ResampleCase 'resample_ch_4' 'channel' '4'
+
+Invoke-Case 'wav_encode_demo' (Join-Path $outDir 'wav_encode_demo.wav') (Join-Path $exampleBinDir 'wav_encode_demo.exe') @(
+    (Join-Path $outDir 'stream_wav_pcm.pcm'),
+    (Join-Path $outDir 'wav_encode_demo.wav'),
+    '44100', '16', '2'
+)
 
 Write-Note ''
 Write-Note 'Summary'

@@ -51,8 +51,6 @@ typedef struct ogg_demux {
     uint8_t segment_count;
     uint8_t segment_index;
     uint8_t page_loaded;
-    uint8_t *page_body;
-    uint32_t page_body_capacity;
 
 #if defined(CONFIG_CHERRYAVP_VORBIS)
     vorbis_dec_config_t vorbis_headers;

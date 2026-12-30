@@ -89,7 +89,7 @@ int decode(const char *format, const uint8_t *data, uint32_t size, uint32_t limi
             printf("read packet failed at frame %u: %d\n", frames, st);
             goto out;
         }
-        audio_codec_dec_in_frame_t in = { .buffer = packet->buf, .size = packet->size };
+        audio_codec_dec_in_frame_t in = { .buffer = packet->data, .size = packet->size };
         audio_codec_dec_out_frame_t frame;
         for (;;) {
             memset(&frame, 0, sizeof(frame));

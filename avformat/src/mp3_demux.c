@@ -198,7 +198,6 @@ avp_status_t mp3_demux_get_audio_stream_config(const mp3_demux_t *demuxer,
 avp_status_t mp3_demux_read_packet(mp3_demux_t *demuxer,
                                    avp_packet_t *packet)
 {
-    uint8_t header[MP3_MIN_FRAME_HEADER_SIZE];
     mp3_frame_info_t frame;
     uint32_t stream_end;
     avp_status_t st;
@@ -215,36 +214,26 @@ avp_status_t mp3_demux_read_packet(mp3_demux_t *demuxer,
         return AVP_EBADFRAME;
     }
 
-    st = avp_io_read(demuxer->common.avp_io,
-                     header,
-                     (uint32_t)sizeof(header));
+    st = avp_packet_read(packet, demuxer->common.avp_io,
+                         demuxer->common.current_offset, MP3_MIN_FRAME_HEADER_SIZE);
     if (st != AVP_OK) {
         return st;
     }
-    st = mp3_parse_frame_header(header, (uint32_t)sizeof(header), &frame);
+    st = mp3_parse_frame_header(packet->data, packet->size, &frame);
     if (st != AVP_OK) {
         return st;
     }
-    if (frame.frame_size > stream_end - demuxer->common.current_offset) {
+    if (frame.frame_size < packet->size || frame.frame_size > stream_end - demuxer->common.current_offset) {
         return AVP_EBADFRAME;
     }
 
-    st = avp_packet_expand(packet, frame.frame_size);
+    st = avp_packet_append(packet, demuxer->common.avp_io,
+                           demuxer->common.current_offset + packet->size,
+                           frame.frame_size - packet->size);
     if (st != AVP_OK) {
         return st;
     }
-    memcpy(packet->buf, header, sizeof(header));
-    if (frame.frame_size > sizeof(header)) {
-        st = avp_io_read(demuxer->common.avp_io,
-                         packet->buf + sizeof(header),
-                         frame.frame_size - (uint32_t)sizeof(header));
-        if (st != AVP_OK) {
-            return st;
-        }
-    }
 
-    packet->size = frame.frame_size;
-    packet->offset = demuxer->common.current_offset;
     packet->index = demuxer->common.packet_index++;
     packet->type = AVP_PACKET_TYPE_AUDIO;
     demuxer->common.current_offset += frame.frame_size;

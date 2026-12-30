@@ -1337,19 +1337,12 @@ avp_status_t m4a_demux_read_packet(m4a_demux_t *demuxer,
         return AVP_EBADFRAME;
     }
 
-    st = avp_packet_expand(packet, packet_size);
-    if (st != AVP_OK) {
-        return st;
-    }
-    st = avp_io_read(demuxer->common.avp_io,
-                     packet->buf,
-                     packet_size);
+    st = avp_packet_read(packet, demuxer->common.avp_io,
+                         demuxer->common.current_offset, packet_size);
     if (st != AVP_OK) {
         return st;
     }
 
-    packet->size = packet_size;
-    packet->offset = demuxer->common.current_offset;
     packet->index = demuxer->common.packet_index++;
     packet->type = AVP_PACKET_TYPE_AUDIO;
     demuxer->common.current_offset += packet_size;

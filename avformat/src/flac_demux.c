@@ -301,57 +301,17 @@ static int flac_demux_frame_header_matches(const flac_demux_t *demuxer,
            frame->block_size == remain_samples;
 }
 
-static avp_status_t flac_demux_packet_append(avp_packet_t *packet,
-                                             const uint8_t *data,
-                                             uint32_t size)
-{
-    avp_status_t st;
-
-    if (packet == NULL || (data == NULL && size != 0u)) {
-        return AVP_EINVAL;
-    }
-    if (flac_add_overflow(packet->size, size, NULL)) {
-        return AVP_ERANGE;
-    }
-    st = avp_packet_expand(packet, packet->size + size);
-    if (st != AVP_OK) {
-        return st;
-    }
-    if (size != 0u) {
-        memcpy(packet->buf + packet->size, data, size);
-        packet->size += size;
-    }
-    return AVP_OK;
-}
-
 static avp_status_t flac_demux_packet_read(flac_demux_t *demuxer,
                                            avp_packet_t *packet,
                                            uint32_t packet_offset,
                                            uint32_t stream_end,
                                            uint32_t size)
 {
-    avp_status_t st;
-
-    if (demuxer == NULL || packet == NULL) {
-        return AVP_EINVAL;
-    }
     if (size > stream_end - packet_offset ||
         packet->size > stream_end - packet_offset - size) {
         return AVP_EBADFRAME;
     }
-    if (flac_add_overflow(packet->size, size, NULL)) {
-        return AVP_ERANGE;
-    }
-    st = avp_packet_expand(packet, packet->size + size);
-    if (st != AVP_OK) {
-        return st;
-    }
-    st = avp_io_read(demuxer->avp_io, packet->buf + packet->size, size);
-    if (st != AVP_OK) {
-        return st;
-    }
-    packet->size += size;
-    return AVP_OK;
+    return avp_packet_append(packet, demuxer->avp_io, packet_offset + packet->size, size);
 }
 
 static avp_status_t flac_demux_validate_current_header(flac_demux_t *demuxer,
@@ -386,7 +346,7 @@ static avp_status_t flac_demux_validate_current_header(flac_demux_t *demuxer,
                                   FLAC_FRAME_HEADER_MAX_SIZE :
                                   packet->size;
 
-        st = flac_parse_frame_header(packet->buf, parse_size, &frame);
+        st = flac_parse_frame_header(packet->data, parse_size, &frame);
         if (st == AVP_OK) {
             *short_block = frame.block_size < demuxer->header.streaminfo.min_block_size;
             return flac_demux_frame_header_matches(demuxer, &frame) ?
@@ -425,7 +385,7 @@ static avp_status_t flac_demux_find_next_header(flac_demux_t *demuxer,
 
     for (;;) {
         while (scan_pos + 1u < packet->size) {
-            if (flac_demux_is_sync_pair(packet->buf + scan_pos)) {
+            if (flac_demux_is_sync_pair(packet->data + scan_pos)) {
                 for (;;) {
                     flac_frame_info_t frame;
                     uint32_t available = packet->size - scan_pos;
@@ -449,18 +409,21 @@ static avp_status_t flac_demux_find_next_header(flac_demux_t *demuxer,
                     parse_size = available > FLAC_FRAME_HEADER_MAX_SIZE ?
                                      FLAC_FRAME_HEADER_MAX_SIZE :
                                      available;
-                    st = flac_parse_frame_header(packet->buf + scan_pos,
+                    st = flac_parse_frame_header(packet->data + scan_pos,
                                                  parse_size,
                                                  &frame);
                     if (st == AVP_OK) {
                         if (flac_demux_frame_header_matches(demuxer, &frame)) {
-                            if (available > FLAC_FRAME_HEADER_MAX_SIZE) {
-                                return AVP_ERANGE;
+                            /* Keep the prefix of a header split across input blocks. */
+                            uint32_t next_offset = packet_offset + scan_pos;
+                            if (next_offset < packet->buf_offset) {
+                                uint32_t prefix = packet->buf_offset - next_offset;
+                                if (prefix > sizeof(demuxer->next_data)) {
+                                    return AVP_ERANGE;
+                                }
+                                memcpy(demuxer->next_data, packet->data + scan_pos, prefix);
+                                demuxer->next_data_size = prefix;
                             }
-                            memcpy(demuxer->next_data,
-                                   packet->buf + scan_pos,
-                                   available);
-                            demuxer->next_data_size = available;
                             packet->size = scan_pos;
                             *frame_size = scan_pos;
                             return AVP_OK;
@@ -491,11 +454,14 @@ static avp_status_t flac_demux_find_next_header(flac_demux_t *demuxer,
             return AVP_ENOENT;
         }
 
-        st = flac_demux_packet_read(demuxer,
-                                    packet,
-                                    packet_offset,
-                                    stream_end,
-                                    1u);
+        /* Scan the remaining block in memory before fetching more input. */
+        uint32_t offset = packet_offset + packet->size;
+        uint32_t remaining = packet->capacity - offset % packet->capacity;
+        if (offset == packet->buf_offset + packet->buf_size || packet->data == packet->scratch) {
+            remaining = MIN(remaining, 256u);
+        }
+        st = flac_demux_packet_read(demuxer, packet, packet_offset, stream_end,
+                                    MIN(remaining, stream_end - offset));
         if (st != AVP_OK) {
             return st;
         }
@@ -524,23 +490,11 @@ avp_status_t flac_demux_read_packet(flac_demux_t *demuxer,
         return AVP_ENOENT;
     }
 
-    if (demuxer->next_data_size > FLAC_FRAME_HEADER_MAX_SIZE ||
-        demuxer->next_data_size > stream_end - demuxer->current_offset) {
-        return AVP_EBADFRAME;
-    }
-
     packet_offset = demuxer->current_offset;
-    packet->size = 0u;
-
-    if (demuxer->next_data_size != 0u) {
-        st = flac_demux_packet_append(packet,
-                                      demuxer->next_data,
-                                      demuxer->next_data_size);
-        if (st != AVP_OK) {
-            return st;
-        }
-        demuxer->next_data_size = 0u;
-    }
+    packet->offset = packet_offset;
+    packet->size = demuxer->next_data_size;
+    packet->data = demuxer->next_data;
+    demuxer->next_data_size = 0u;
 
     st = flac_demux_validate_current_header(demuxer,
                                             packet,
