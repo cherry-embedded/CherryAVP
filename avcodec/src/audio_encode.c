@@ -22,6 +22,11 @@ audio_codec_enc_handle_t audio_codec_enc_open(const audio_codec_enc_config_t *co
     if (config == NULL) {
         return NULL;
     }
+    ctx = avp_malloc(sizeof(*ctx));
+    if (ctx == NULL) {
+        return NULL;
+    }
+
     switch (config->codec_type) {
 #ifdef CONFIG_CHERRYAVP_G711
         case AUDIO_CODEC_ID_G711_ALAW:
@@ -107,14 +112,11 @@ audio_codec_enc_handle_t audio_codec_enc_open(const audio_codec_enc_config_t *co
         }
 #endif
         default:
+            avp_free(ctx);
             return NULL;
     }
     if (encoder == NULL) {
-        return NULL;
-    }
-    ctx = avp_malloc(sizeof(*ctx));
-    if (ctx == NULL) {
-        driver->close(encoder);
+        avp_free(ctx);
         return NULL;
     }
     ctx->driver = driver;

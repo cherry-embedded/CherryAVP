@@ -31,7 +31,8 @@ audio_codec_enc_handle_t alac_pcm_encode_open(const alac_enc_config_t *config)
     encoder->packet = (uint8_t *)avp_malloc(kALACDefaultFrameSize * config->channels * 5u + 1u);
 
     if (!encoder->packet || alac_pcm_encode_reset(encoder) != AVP_OK) {
-        alac_pcm_encode_close(encoder);
+        avp_free(encoder->packet);
+        avp_free(encoder);
         return NULL;
     }
 

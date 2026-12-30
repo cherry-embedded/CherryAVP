@@ -35,7 +35,10 @@ audio_codec_dec_handle_t opus_pcm_decode_open(const opus_dec_config_t *config)
                                            config->channels,
                                            &error);
     if (decoder->decoder == NULL || error != OPUS_OK) {
-        opus_pcm_decode_close((audio_codec_dec_handle_t)decoder);
+        if (decoder->decoder != NULL) {
+            opus_decoder_destroy(decoder->decoder);
+        }
+        avp_free(decoder);
         return NULL;
     }
 

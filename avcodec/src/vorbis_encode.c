@@ -75,7 +75,8 @@ audio_codec_enc_handle_t vorbis_pcm_encode_open(const vorbis_enc_config_t *confi
     if (encoder != NULL) {
         encoder->config = *config;
         if (vorbis_start(encoder) != AVP_OK) {
-            vorbis_pcm_encode_close(encoder);
+            vorbis_clear_encoder(encoder);
+            avp_free(encoder);
             return NULL;
         }
     }

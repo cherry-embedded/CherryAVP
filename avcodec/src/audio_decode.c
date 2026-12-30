@@ -207,14 +207,14 @@ audio_codec_dec_handle_t audio_codec_dec_open(const audio_codec_dec_config_t *co
         return NULL;
     }
 
-    decoder = driver->open(config);
-    if (decoder == NULL) {
+    ctx = (audio_codec_dec_context_t *)avp_malloc(sizeof(*ctx));
+    if (ctx == NULL) {
         return NULL;
     }
 
-    ctx = (audio_codec_dec_context_t *)avp_malloc(sizeof(*ctx));
-    if (ctx == NULL) {
-        driver->close(decoder);
+    decoder = driver->open(config);
+    if (decoder == NULL) {
+        avp_free(ctx);
         return NULL;
     }
 

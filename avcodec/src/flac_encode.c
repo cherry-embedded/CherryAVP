@@ -98,7 +98,11 @@ audio_codec_enc_handle_t flac_pcm_encode_open(const flac_enc_config_t *config)
     if (encoder) {
         encoder->config = *config;
         if (flac_pcm_encode_reset(encoder) != AVP_OK) {
-            flac_pcm_encode_close(encoder);
+            if (encoder->stream) {
+                FLAC__stream_encoder_delete(encoder->stream);
+            }
+            avp_free(encoder->pending);
+            avp_free(encoder);
             return NULL;
         }
     }

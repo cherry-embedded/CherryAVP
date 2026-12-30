@@ -143,8 +143,10 @@ audio_codec_dec_handle_t aac_pcm_decode_open(const aac_dec_config_t *config)
         avp_free(decoder);
         return NULL;
     }
+
     if (aac_pcm_decode_reset(decoder) != AVP_OK) {
-        aac_pcm_decode_close(decoder);
+        avp_free(decoder->mem);
+        avp_free(decoder);
         return NULL;
     }
 

@@ -13,10 +13,6 @@ typedef struct {
     vorbis_dsp_state dsp;
     vorbis_block block;
     uint32_t packetno;
-    uint8_t info_initialized;
-    uint8_t comment_initialized;
-    uint8_t dsp_initialized;
-    uint8_t block_initialized;
 } vorbis_pcm_decoder_t;
 
 static avp_status_t vorbis_status_from_error(int error)
@@ -68,9 +64,7 @@ audio_codec_dec_handle_t vorbis_pcm_decode_open(const vorbis_dec_config_t *confi
     memset(decoder, 0, sizeof(*decoder));
 
     vorbis_info_init(&decoder->info);
-    decoder->info_initialized = 1u;
     vorbis_comment_init(&decoder->comment);
-    decoder->comment_initialized = 1u;
 
     vorbis_fill_packet(&packet, config->identification, config->identification_size, 0u);
     ret = vorbis_synthesis_headerin(&decoder->info, &decoder->comment, &packet);
@@ -84,18 +78,21 @@ audio_codec_dec_handle_t vorbis_pcm_decode_open(const vorbis_dec_config_t *confi
     }
     if (ret != 0 ||
         vorbis_synthesis_init(&decoder->dsp, &decoder->info) != 0) {
-        vorbis_pcm_decode_close((audio_codec_dec_handle_t)decoder);
-        return NULL;
+        goto fail;
     }
-    decoder->dsp_initialized = 1u;
 
     if (vorbis_block_init(&decoder->dsp, &decoder->block) != 0) {
-        vorbis_pcm_decode_close((audio_codec_dec_handle_t)decoder);
-        return NULL;
+        vorbis_dsp_clear(&decoder->dsp);
+        goto fail;
     }
-    decoder->block_initialized = 1u;
     decoder->packetno = 3u;
     return (audio_codec_dec_handle_t)decoder;
+
+fail:
+    vorbis_comment_clear(&decoder->comment);
+    vorbis_info_clear(&decoder->info);
+    avp_free(decoder);
+    return NULL;
 }
 
 void vorbis_pcm_decode_close(audio_codec_dec_handle_t handle)
@@ -106,18 +103,10 @@ void vorbis_pcm_decode_close(audio_codec_dec_handle_t handle)
         return;
     }
 
-    if (decoder->block_initialized) {
-        vorbis_block_clear(&decoder->block);
-    }
-    if (decoder->dsp_initialized) {
-        vorbis_dsp_clear(&decoder->dsp);
-    }
-    if (decoder->comment_initialized) {
-        vorbis_comment_clear(&decoder->comment);
-    }
-    if (decoder->info_initialized) {
-        vorbis_info_clear(&decoder->info);
-    }
+    vorbis_block_clear(&decoder->block);
+    vorbis_dsp_clear(&decoder->dsp);
+    vorbis_comment_clear(&decoder->comment);
+    vorbis_info_clear(&decoder->info);
     avp_free(decoder);
 }
 
